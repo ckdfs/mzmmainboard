@@ -18,6 +18,15 @@
 - Use `tel-netlist-reader` whenever hardware pin/net mapping needs verification.
 - If user asks for new Codex capability, use `skill-creator`.
 
+## Project-Local Skills
+- This repository stores shared skills under `.agent/skills` for team use after clone.
+- Available project-local skills:
+- `doc` -> `.agent/skills/doc/SKILL.md`
+- `jupyter-notebook` -> `.agent/skills/jupyter-notebook/SKILL.md`
+- `pdf` -> `.agent/skills/pdf/SKILL.md`
+- `stm32-dev` -> `.agent/skills/stm32-dev/SKILL.md`
+- `tel-netlist-reader` -> `.agent/skills/tel-netlist-reader/SKILL.md`
+
 ## Stage-Based Delivery
 - Specs are stored in `specs/` as `phase-XX-*.md`.
 - Work strictly in phase order unless user explicitly reprioritizes.

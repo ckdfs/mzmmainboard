@@ -1,0 +1,4 @@
+interface:
+  display_name: "STM32 Dev"
+  short_description: "CubeMX+CMake+OpenOCD+ST-Link+GDB workflow for STM32 firmware"
+  default_prompt: "Set up or troubleshoot an STM32 project using CubeMX, CMake, OpenOCD, ST-Link, and GDB with reproducible build and debug steps."

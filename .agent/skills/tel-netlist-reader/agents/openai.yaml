@@ -1,0 +1,4 @@
+interface:
+  display_name: "TEL Netlist Reader"
+  short_description: "Read .tel netlists and extract PCB connectivity data"
+  default_prompt: "Parse this .tel netlist and summarize components, nets, and key hardware connections."
