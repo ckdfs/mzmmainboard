@@ -27,6 +27,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <stdio.h>
 
 /* USER CODE END Includes */
 
@@ -37,6 +38,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define HEARTBEAT_PERIOD_MS 1000U
+#define LED_TOGGLE_PERIOD_MS 500U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -47,17 +50,42 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
+static uint32_t s_last_led_toggle_ms = 0U;
+static uint32_t s_last_heartbeat_ms = 0U;
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
+static void App_Tick(void);
+static void App_EmitHeartbeat(uint32_t uptime_ms);
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void App_Tick(void)
+{
+  const uint32_t now = HAL_GetTick();
+
+  if ((now - s_last_led_toggle_ms) >= LED_TOGGLE_PERIOD_MS) {
+    s_last_led_toggle_ms = now;
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+  }
+
+  if ((now - s_last_heartbeat_ms) >= HEARTBEAT_PERIOD_MS) {
+    s_last_heartbeat_ms = now;
+    App_EmitHeartbeat(now);
+  }
+}
+
+static void App_EmitHeartbeat(uint32_t uptime_ms)
+{
+  (void)uptime_ms;
+  static const uint8_t msg[] = "helloworld\r\n";
+  (void)HAL_UART_Transmit(&huart1, (uint8_t *)msg, (uint16_t)(sizeof(msg) - 1U), 20U);
+}
 
 /* USER CODE END 0 */
 
@@ -94,8 +122,10 @@ int main(void)
   MX_SPI1_Init();
   MX_USART1_UART_Init();
   MX_TIM1_Init();
-  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  s_last_led_toggle_ms = HAL_GetTick();
+  s_last_heartbeat_ms = HAL_GetTick();
+  App_EmitHeartbeat(s_last_heartbeat_ms);
 
   /* USER CODE END 2 */
 
@@ -106,6 +136,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    App_Tick();
   }
   /* USER CODE END 3 */
 }

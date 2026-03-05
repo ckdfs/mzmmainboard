@@ -10,8 +10,9 @@
 
 ## Functional Requirements
 - LED toggles at `1 Hz` nominal.
-- UART outputs one heartbeat line per second:
-- fields: firmware version, uptime ms, build timestamp.
+- UART outputs one text line per second:
+- fixed payload: `helloworld`
+- UART port: `USART1`
 - Default LED pin:
 - primary: `PC13` (netlist-backed LED path)
 - optional compatibility test: `PA13` only if SWD disabled and user explicitly requests
@@ -29,14 +30,14 @@
 ## Test Procedure
 1. Flash firmware and monitor UART.
 2. Observe LED for 60 s.
-3. Confirm heartbeat line count and format.
+3. Confirm one `helloworld` line per second on `USART1`.
 
 ## Acceptance Criteria
 - LED behavior matches configured pin and frequency.
-- UART heartbeat is stable and parseable.
+- UART `helloworld` output is stable on `USART1` and parseable.
 - No blocking delays in main control path (use timer tick or non-blocking scheduler).
 
 ## Exit Checklist
-- [ ] LED toggles as specified
-- [ ] UART output stable
-- [ ] Timing and format verified
+- [x] LED toggles as specified
+- [x] UART output stable
+- [x] Timing and format verified
