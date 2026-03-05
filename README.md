@@ -1,0 +1,62 @@
+# MZM Mainboard Firmware
+
+STM32F446RET6 firmware project for MZM bias-control board bring-up and phased feature delivery.
+
+## Hardware Baseline
+- MCU: `STM32F446RET6`
+- External clock: `HSE 8 MHz`
+- Key pins:
+- `PC13`: status LED
+- `PA0`: ADC input path
+- `PA4`: DAC output path
+- `PA9/PA10`: `USART1` TX/RX
+- `PA13/PA14`: SWD debug only
+
+Reference netlist:
+- `docs/references/Netlist_Schematic1_2026-03-05.tel`
+
+## Current Progress
+- Phase 00: complete
+- Project bootstrap, HSE clock, SWD flash/debug, hardware pin baseline
+- Phase 01: complete
+- `PC13` blink + `USART1` output (`helloworld` once per second)
+- Phase 02: not started
+
+Specs and reports:
+- `specs/phase-00-project-bootstrap-and-hw-baseline.spec.md`
+- `specs/phase-01-blinky-uart.spec.md`
+- `specs/phase-02-adc-window-vbw-spectrum.spec.md`
+- `reports/phase-00.md`
+- `reports/phase-01.md`
+
+## Build
+```powershell
+cmake -S . -B build -G Ninja "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake" "-DCMAKE_MAKE_PROGRAM=C:/ProgramData/chocolatey/bin/ninja.exe"
+cmake --build build -v
+```
+
+ELF output:
+- `build/mzm_mainboard.elf`
+
+## Flash
+```powershell
+openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mainboard.elf verify reset exit"
+```
+
+## Phase 01 Quick Check
+- LED on `PC13` blinks at ~1 Hz cycle.
+- `USART1` at `115200 8N1` receives `helloworld` once per second.
+
+## Repository Layout
+- `Src/`, `Inc/`: generated + user firmware code
+- `specs/`: phase specs and acceptance criteria
+- `reports/`: per-phase execution records
+- `docs/`: hardware baseline and references
+- `.agent/skills/`: project-local shared skills
+
+## README Update Rule
+Update this file when any of the following changes:
+- Phase status changes
+- Build/flash command changes
+- Pin/clock baseline changes
+- Output behavior or verification procedure changes
