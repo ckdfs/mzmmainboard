@@ -1,0 +1,63 @@
+# MZM Mainboard Agent Guide
+
+## Project Goal
+- Build an STM32F446RET6 firmware demo for MZM bias-control bring-up, then evolve toward closed-loop control.
+- Use staged delivery with strict acceptance criteria and upgrade-safe architecture.
+
+## Source of Truth
+- Hardware connectivity: `docs/references/Netlist_Schematic1_2026-03-05.tel`
+- MCU: `STM32F446RET6`, external `8 MHz` crystal.
+- Netlist-confirmed key signals:
+- `PA0` -> `ADC` input path (`H1.18`, `J1.2`)
+- `PA4` -> `DAC` path (`H1.14`, `J2.2`)
+- `PA13` -> `SWDIO` (debug pin, not recommended for LED blink use)
+- `PC13` -> LED path (`LED3`)
+
+## Required Skill Routing
+- Use `stm32-dev` for project generation/build/flash/debug workflows.
+- Use `tel-netlist-reader` whenever hardware pin/net mapping needs verification.
+- If user asks for new Codex capability, use `skill-creator`.
+
+## Stage-Based Delivery
+- Specs are stored in `specs/` as `phase-XX-*.md`.
+- Work strictly in phase order unless user explicitly reprioritizes.
+- Each phase must pass all acceptance checks before starting the next phase.
+
+## Implementation Rules
+- Keep HAL/CubeMX generated code separate from user app logic.
+- Place user modules in `App/` (or `Core/Src/app_*` if project template limits layout).
+- Maintain explicit module boundaries:
+- `bsp_*`: board-level pin/peripheral wrappers
+- `dsp_*`: window, FFT, spectrum, dBm conversion, VBW averaging
+- `app_*`: orchestration/state machine/CLI output
+- No hardcoded "magic constants" without named config entries.
+
+## Interface Stability Rules
+- Define config structs for all tunable parameters:
+- sample rate, FFT length, VBW alpha, output report interval, calibration constants
+- Add versioned telemetry output format for UART logs.
+- New features must be additive: do not break existing CLI/telemetry fields.
+
+## Quality Gates (Per Phase)
+- Build passes in `Debug`.
+- No new compiler warnings in user code.
+- Runtime test evidence captured in `reports/phase-XX.md`.
+- Spec checklist updated with pass/fail and measured values.
+
+## File/Folder Convention
+- `specs/` phase specs and acceptance criteria.
+- `reports/` phase execution notes, measured outputs, known deviations.
+- `docs/` architecture and calibration notes.
+
+## Decision Log
+- Any deviation from spec must be recorded in `reports/phase-XX.md` with:
+- reason
+- impact
+- mitigation
+
+## Next Feature Policy
+- Reserve extension points for:
+- MZM bias closed-loop controller (`control_*`)
+- PID/Extremum-seeking algorithms
+- persistent calibration parameters
+- host command protocol (setpoint, lock enable, telemetry rate)

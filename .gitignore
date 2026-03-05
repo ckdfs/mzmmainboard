@@ -1,0 +1,4 @@
+build/
+MXTmpFiles/
+*.log
+*.tmp
