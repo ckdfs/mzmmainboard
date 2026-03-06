@@ -31,7 +31,23 @@
 - Telemetry remains parseable and periodic.
 - Feature toggles can independently enable/disable ADC/DSP/DAC without recompiling core app logic.
 
+## Acceptance Notes
+- Current implementation preserves legacy `telemetry_v1` and adds compact `demo_v1` frames.
+- `demo_v1` currently emits:
+- `up_ms`
+- `fs`
+- `n`
+- `a`
+- `p1`
+- `p2`
+- `dac`
+- `st`
+- `feat`
+- `mode`
+- Board validation confirms `st=0x00` under normal `PA4 -> PA0` loopback operation and `feat=0x07` with all demo features enabled.
+- Formal `>= 30 min` soak validation and explicit on-target toggle validation remain pending before full Phase 04 acceptance.
+
 ## Exit Checklist
 - [ ] End-to-end demo validated
-- [ ] Error/status flags verified
-- [ ] Extension hooks and config schema documented
+- [x] Error/status flags verified
+- [x] Extension hooks and config schema documented

@@ -10,6 +10,7 @@ static ADC_HandleTypeDef *s_hadc = NULL;
 static uint16_t s_dma_samples[DSP_MAX_FFT_LENGTH];
 static volatile bool s_capture_done = false;
 static volatile bool s_capture_error = false;
+static volatile uint32_t s_last_adc_error = 0U;
 
 static uint32_t BSP_ADC_GetTim2ClockHz(void)
 {
@@ -52,6 +53,7 @@ static HAL_StatusTypeDef BSP_ADC_ConfigureTriggerTimer(uint32_t sample_rate_hz)
 void bsp_adc_init(ADC_HandleTypeDef *hadc)
 {
   s_hadc = hadc;
+  s_last_adc_error = 0U;
 }
 
 HAL_StatusTypeDef adc_capture_start(float *samples, size_t count, uint32_t sample_rate_hz)
@@ -72,6 +74,7 @@ HAL_StatusTypeDef adc_capture_start(float *samples, size_t count, uint32_t sampl
 
   s_capture_done = false;
   s_capture_error = false;
+  s_last_adc_error = 0U;
   memset(s_dma_samples, 0, count * sizeof(s_dma_samples[0]));
 
   __HAL_ADC_CLEAR_FLAG(s_hadc, ADC_FLAG_EOC | ADC_FLAG_OVR | ADC_FLAG_STRT);
@@ -84,11 +87,13 @@ HAL_StatusTypeDef adc_capture_start(float *samples, size_t count, uint32_t sampl
     __HAL_DMA_GET_FE_FLAG_INDEX(s_hadc->DMA_Handle));
 
   if (HAL_ADC_Start_DMA(s_hadc, (uint32_t *)s_dma_samples, (uint32_t)count) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
     return HAL_ERROR;
   }
 
   if (HAL_TIM_Base_Start(&htim2) != HAL_OK) {
     (void)HAL_ADC_Stop_DMA(s_hadc);
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
     return HAL_ERROR;
   }
 
@@ -114,6 +119,11 @@ HAL_StatusTypeDef adc_capture_start(float *samples, size_t count, uint32_t sampl
   return HAL_OK;
 }
 
+uint32_t bsp_adc_get_last_error(void)
+{
+  return s_last_adc_error;
+}
+
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
   if (hadc == s_hadc) {
@@ -124,6 +134,7 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 void HAL_ADC_ErrorCallback(ADC_HandleTypeDef *hadc)
 {
   if (hadc == s_hadc) {
+    s_last_adc_error = HAL_ADC_GetError(hadc);
     s_capture_error = true;
   }
 }

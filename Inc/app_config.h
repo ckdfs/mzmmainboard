@@ -1,20 +1,31 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
   APP_DBM_MODE_RELATIVE = 0
 } app_dbm_mode_t;
 
+typedef enum {
+  APP_RUNTIME_MODE_DEMO_V1 = 1
+} app_runtime_mode_t;
+
 typedef struct {
+  uint32_t config_version;
   uint32_t telemetry_version;
+  app_runtime_mode_t runtime_mode;
   uint32_t sample_rate_hz;
   uint32_t fft_length;
   float vbw_alpha;
+  uint32_t dsp_timeout_ms;
   uint32_t report_interval_ms;
   uint32_t led_toggle_period_ms;
   uint32_t uart_baudrate;
+  bool enable_heartbeat;
+  bool enable_adc_dsp;
+  bool enable_dac_output;
   float dac_sine_frequency_hz;
   float dac_sine_amplitude_full_scale;
   float dac_sine_offset_full_scale;

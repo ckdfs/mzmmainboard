@@ -20,7 +20,7 @@ set(LINKER_FILE  "${STM32CUBE_F4_PATH}/Projects/STM32446E-Nucleo/Templates/SW4ST
 set(HAL_DIR "${STM32CUBE_F4_PATH}/Drivers/STM32F4xx_HAL_Driver")
 set(CMSIS_DIR "${STM32CUBE_F4_PATH}/Drivers/CMSIS")
 
-file(GLOB APP_SOURCES "Src/*.c")
+file(GLOB APP_SOURCES CONFIGURE_DEPENDS "Src/*.c")
 
 set(HAL_SOURCES
   ${HAL_DIR}/Src/stm32f4xx_hal.c

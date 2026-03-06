@@ -1,0 +1,386 @@
+#include "app_demo.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "adc.h"
+#include "app_config.h"
+#include "bsp_adc.h"
+#include "bsp_dac_sine.h"
+#include "bsp_led.h"
+#include "bsp_uart.h"
+#include "dsp_spectrum.h"
+
+#define APP_HEARTBEAT_MESSAGE "helloworld\r\n"
+#define APP_DEMO_TELEMETRY_BUFFER_SIZE 320U
+
+typedef enum {
+  APP_DEMO_FLAG_ADC_ERROR = (1UL << 0),
+  APP_DEMO_FLAG_ADC_TIMEOUT = (1UL << 1),
+  APP_DEMO_FLAG_ADC_OVERRUN = (1UL << 2),
+  APP_DEMO_FLAG_DSP_TIMEOUT = (1UL << 3),
+  APP_DEMO_FLAG_DSP_ERROR = (1UL << 4),
+  APP_DEMO_FLAG_DAC_ERROR = (1UL << 5),
+  APP_DEMO_FLAG_DAC_UNDERRUN = (1UL << 6)
+} app_demo_status_flag_t;
+
+typedef enum {
+  APP_DEMO_FEATURE_HEARTBEAT = (1UL << 0),
+  APP_DEMO_FEATURE_ADC_DSP = (1UL << 1),
+  APP_DEMO_FEATURE_DAC = (1UL << 2)
+} app_demo_feature_flag_t;
+
+typedef struct {
+  float mean;
+  float min;
+  float max;
+} app_adc_stats_t;
+
+typedef struct {
+  spectrum_out_t spectrum;
+  app_adc_stats_t adc_stats;
+  HAL_StatusTypeDef capture_status;
+} app_demo_frame_result_t;
+
+static const app_config_t *s_cfg = NULL;
+static uint32_t s_last_led_toggle_ms = 0U;
+static uint32_t s_last_report_ms = 0U;
+static float s_frame[DSP_MAX_FFT_LENGTH];
+static char s_telemetry_line[APP_DEMO_TELEMETRY_BUFFER_SIZE];
+static bool s_adc_dsp_ready = false;
+static bool s_dac_ready = false;
+static uint32_t s_status_flags = 0U;
+
+static int32_t APP_ToDeci(float value)
+{
+  if (value >= 0.0f) {
+    return (int32_t)((value * 10.0f) + 0.5f);
+  }
+
+  return (int32_t)((value * 10.0f) - 0.5f);
+}
+
+static void APP_AppendSignedDeci(char *dst, size_t dst_size, const char *label, float value)
+{
+  const size_t used = strlen(dst);
+  const int32_t scaled = APP_ToDeci(value);
+  const int32_t integer = scaled / 10;
+  int32_t fractional = scaled % 10;
+
+  if (fractional < 0) {
+    fractional = -fractional;
+  }
+
+  if (used >= dst_size) {
+    return;
+  }
+
+  (void)snprintf(dst + used, dst_size - used, "%s%d.%01ld ", label, (int)integer, (long)fractional);
+}
+
+static void APP_AppendUnsigned(char *dst, size_t dst_size, const char *label, uint32_t value)
+{
+  const size_t used = strlen(dst);
+
+  if (used >= dst_size) {
+    return;
+  }
+
+  (void)snprintf(dst + used, dst_size - used, "%s%lu ", label, (unsigned long)value);
+}
+
+static void APP_AppendHex(char *dst, size_t dst_size, const char *label, uint32_t value)
+{
+  const size_t used = strlen(dst);
+
+  if (used >= dst_size) {
+    return;
+  }
+
+  (void)snprintf(dst + used, dst_size - used, "%s0x%02lX ", label, (unsigned long)value);
+}
+
+static void APP_SetFlag(app_demo_status_flag_t flag)
+{
+  s_status_flags |= (uint32_t)flag;
+}
+
+static void APP_ClearFlag(app_demo_status_flag_t flag)
+{
+  s_status_flags &= ~((uint32_t)flag);
+}
+
+static uint32_t APP_GetFeatureMask(void)
+{
+  uint32_t feature_mask = 0U;
+
+  if (s_cfg->enable_heartbeat) {
+    feature_mask |= APP_DEMO_FEATURE_HEARTBEAT;
+  }
+  if (s_cfg->enable_adc_dsp) {
+    feature_mask |= APP_DEMO_FEATURE_ADC_DSP;
+  }
+  if (s_cfg->enable_dac_output) {
+    feature_mask |= APP_DEMO_FEATURE_DAC;
+  }
+
+  return feature_mask;
+}
+
+static app_adc_stats_t APP_ComputeAdcStats(const float *samples, size_t count)
+{
+  app_adc_stats_t stats = {0.0f, 0.0f, 0.0f};
+  size_t i;
+
+  if ((samples == NULL) || (count == 0U)) {
+    return stats;
+  }
+
+  stats.min = samples[0];
+  stats.max = samples[0];
+
+  for (i = 0U; i < count; ++i) {
+    stats.mean += samples[i];
+    if (samples[i] < stats.min) {
+      stats.min = samples[i];
+    }
+    if (samples[i] > stats.max) {
+      stats.max = samples[i];
+    }
+  }
+
+  stats.mean /= (float)count;
+  return stats;
+}
+
+static void APP_InitSpectrumDefaults(spectrum_out_t *spectrum)
+{
+  if (spectrum == NULL) {
+    return;
+  }
+
+  memset(spectrum, 0, sizeof(*spectrum));
+  spectrum->p_1k_inst_dbm = -120.0f;
+  spectrum->p_2k_inst_dbm = -120.0f;
+  spectrum->p_1k_vbw_dbm = -120.0f;
+  spectrum->p_2k_vbw_dbm = -120.0f;
+  spectrum->peak_inst_dbm = -120.0f;
+}
+
+static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_result_t *frame)
+{
+  if (frame == NULL) {
+    return;
+  }
+
+  s_telemetry_line[0] = '\0';
+  (void)snprintf(
+    s_telemetry_line,
+    sizeof(s_telemetry_line),
+    "telemetry_v%lu uptime_ms=%lu sample_rate_hz=%lu fft_len=%lu alpha=",
+    (unsigned long)s_cfg->telemetry_version,
+    (unsigned long)uptime_ms,
+    (unsigned long)s_cfg->sample_rate_hz,
+    (unsigned long)s_cfg->fft_length);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_alpha);
+  (void)snprintf(
+    s_telemetry_line + strlen(s_telemetry_line),
+    sizeof(s_telemetry_line) - strlen(s_telemetry_line),
+    "mode=rel_dBm adc_status=%s bin_1k=%u bin_2k=%u ",
+    (frame->capture_status == HAL_OK) ? "ok" : "err",
+    frame->spectrum.bin_1k,
+    frame->spectrum.bin_2k);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_mean=", (uint32_t)(frame->adc_stats.mean + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_min=", (uint32_t)(frame->adc_stats.min + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_max=", (uint32_t)(frame->adc_stats.max + 0.5f));
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_inst_dBm=", frame->spectrum.p_1k_inst_dbm);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_inst_dBm=", frame->spectrum.p_2k_inst_dbm);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_vbw_dBm=", frame->spectrum.p_1k_vbw_dbm);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_vbw_dBm=", frame->spectrum.p_2k_vbw_dbm);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "peak_inst_dBm=", frame->spectrum.peak_inst_dbm);
+  (void)snprintf(
+    s_telemetry_line + strlen(s_telemetry_line),
+    sizeof(s_telemetry_line) - strlen(s_telemetry_line),
+    "\r\n");
+  bsp_uart_log(s_telemetry_line);
+}
+
+static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_result_t *frame)
+{
+  dac_sine_status_t dac_status;
+
+  if (frame == NULL) {
+    return;
+  }
+
+  dac_sine_get_status(&dac_status);
+  s_telemetry_line[0] = '\0';
+  (void)snprintf(
+    s_telemetry_line,
+    sizeof(s_telemetry_line),
+    "demo_v1 up_ms=%lu fs=%lu n=%lu a=",
+    (unsigned long)uptime_ms,
+    (unsigned long)s_cfg->sample_rate_hz,
+    (unsigned long)s_cfg->fft_length);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_alpha);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p1=", frame->spectrum.p_1k_vbw_dbm);
+  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p2=", frame->spectrum.p_2k_vbw_dbm);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac=", (uint32_t)(dac_status.frequency_hz + 0.5f));
+  APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "st=", s_status_flags);
+  APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "feat=", APP_GetFeatureMask());
+  (void)snprintf(
+    s_telemetry_line + strlen(s_telemetry_line),
+    sizeof(s_telemetry_line) - strlen(s_telemetry_line),
+    "mode=demo_v1\r\n");
+  bsp_uart_log(s_telemetry_line);
+}
+
+static void APP_ServiceHeartbeat(uint32_t now)
+{
+  if (!s_cfg->enable_heartbeat) {
+    return;
+  }
+
+  if ((now - s_last_led_toggle_ms) >= s_cfg->led_toggle_period_ms) {
+    s_last_led_toggle_ms = now;
+    bsp_led_toggle();
+  }
+}
+
+static void APP_ServiceDacFaults(void)
+{
+  if (!s_cfg->enable_dac_output) {
+    return;
+  }
+
+  if (dac_sine_consume_underrun()) {
+    APP_SetFlag(APP_DEMO_FLAG_DAC_UNDERRUN);
+    if (dac_sine_restart() == HAL_OK) {
+      APP_ClearFlag(APP_DEMO_FLAG_DAC_ERROR);
+    } else {
+      APP_SetFlag(APP_DEMO_FLAG_DAC_ERROR);
+    }
+  }
+}
+
+static void APP_RunAdcDsp(app_demo_frame_result_t *frame)
+{
+  uint32_t dsp_start_ms = 0U;
+
+  if (frame == NULL) {
+    return;
+  }
+
+  APP_InitSpectrumDefaults(&frame->spectrum);
+  frame->capture_status = HAL_OK;
+  memset(&frame->adc_stats, 0, sizeof(frame->adc_stats));
+
+  if (!s_cfg->enable_adc_dsp) {
+    return;
+  }
+
+  if (!s_adc_dsp_ready) {
+    APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
+    return;
+  }
+
+  frame->capture_status = adc_capture_start(s_frame, s_cfg->fft_length, s_cfg->sample_rate_hz);
+  if (frame->capture_status != HAL_OK) {
+    if (frame->capture_status == HAL_TIMEOUT) {
+      APP_SetFlag(APP_DEMO_FLAG_ADC_TIMEOUT);
+    } else {
+      APP_SetFlag(APP_DEMO_FLAG_ADC_ERROR);
+    }
+    if ((bsp_adc_get_last_error() & HAL_ADC_ERROR_OVR) != 0U) {
+      APP_SetFlag(APP_DEMO_FLAG_ADC_OVERRUN);
+    }
+    return;
+  }
+
+  APP_ClearFlag(APP_DEMO_FLAG_ADC_ERROR);
+  APP_ClearFlag(APP_DEMO_FLAG_ADC_TIMEOUT);
+  APP_ClearFlag(APP_DEMO_FLAG_ADC_OVERRUN);
+
+  frame->adc_stats = APP_ComputeAdcStats(s_frame, s_cfg->fft_length);
+  dsp_start_ms = HAL_GetTick();
+  if (!dsp_process_frame(s_frame, s_cfg->fft_length, &frame->spectrum)) {
+    APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
+    return;
+  }
+
+  APP_ClearFlag(APP_DEMO_FLAG_DSP_ERROR);
+  if ((HAL_GetTick() - dsp_start_ms) > s_cfg->dsp_timeout_ms) {
+    APP_SetFlag(APP_DEMO_FLAG_DSP_TIMEOUT);
+  } else {
+    APP_ClearFlag(APP_DEMO_FLAG_DSP_TIMEOUT);
+  }
+}
+
+void app_demo_init(void)
+{
+  dsp_spectrum_cfg_t dsp_cfg;
+  dac_sine_cfg_t dac_cfg;
+
+  s_cfg = app_config_get_default();
+  s_status_flags = 0U;
+  s_last_led_toggle_ms = HAL_GetTick();
+  s_last_report_ms = HAL_GetTick();
+
+  bsp_adc_init(&hadc1);
+
+  dsp_cfg.sample_rate_hz = s_cfg->sample_rate_hz;
+  dsp_cfg.fft_length = s_cfg->fft_length;
+  dsp_cfg.vbw_alpha = s_cfg->vbw_alpha;
+  dsp_cfg.amplitude_correction = 2.0f;
+  s_adc_dsp_ready = dsp_spectrum_init(&dsp_cfg);
+  if (!s_adc_dsp_ready) {
+    APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
+  }
+
+  s_dac_ready = !s_cfg->enable_dac_output;
+  if (s_cfg->enable_dac_output) {
+    dac_cfg.frequency_hz = s_cfg->dac_sine_frequency_hz;
+    dac_cfg.amplitude_full_scale = s_cfg->dac_sine_amplitude_full_scale;
+    dac_cfg.offset_full_scale = s_cfg->dac_sine_offset_full_scale;
+    dac_cfg.lut_length = s_cfg->dac_sine_lut_length;
+    s_dac_ready = dac_sine_init(&dac_cfg);
+    if (s_dac_ready) {
+      s_dac_ready = (dac_sine_start() == HAL_OK);
+    }
+    if (!s_dac_ready) {
+      APP_SetFlag(APP_DEMO_FLAG_DAC_ERROR);
+    }
+  }
+
+  if (s_cfg->enable_heartbeat) {
+    bsp_uart_log(APP_HEARTBEAT_MESSAGE);
+  }
+}
+
+void app_demo_tick(void)
+{
+  const uint32_t now = HAL_GetTick();
+
+  APP_ServiceHeartbeat(now);
+  APP_ServiceDacFaults();
+
+  if ((now - s_last_report_ms) >= s_cfg->report_interval_ms) {
+    app_demo_frame_result_t frame;
+
+    s_last_report_ms = now;
+    APP_RunAdcDsp(&frame);
+    APP_EmitLegacyTelemetry(now, &frame);
+    APP_EmitDemoTelemetry(now, &frame);
+  }
+}
+
+void app_phase2_init(void)
+{
+  app_demo_init();
+}
+
+void app_phase2_tick(void)
+{
+  app_demo_tick();
+}

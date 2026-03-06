@@ -13,6 +13,7 @@ static uint16_t s_dac_lut[BSP_DAC_SINE_MAX_LUT_LENGTH];
 static dac_sine_cfg_t s_cfg = {0};
 static bool s_initialized = false;
 static bool s_running = false;
+static volatile bool s_dma_underrun = false;
 
 static uint32_t DAC_SineClampCode(int32_t code)
 {
@@ -97,6 +98,7 @@ bool dac_sine_init(const dac_sine_cfg_t *cfg)
   DAC_SineRebuildLut();
   s_initialized = true;
   s_running = false;
+  s_dma_underrun = false;
   return true;
 }
 
@@ -121,9 +123,27 @@ HAL_StatusTypeDef dac_sine_start(void)
   status = HAL_TIM_Base_Start(&htim6);
   if (status == HAL_OK) {
     s_running = true;
+    s_dma_underrun = false;
   }
 
   return status;
+}
+
+HAL_StatusTypeDef dac_sine_stop(void)
+{
+  (void)HAL_TIM_Base_Stop(&htim6);
+  if (HAL_DAC_Stop_DMA(&hdac, DAC_CHANNEL_1) != HAL_OK) {
+    return HAL_ERROR;
+  }
+
+  s_running = false;
+  return HAL_OK;
+}
+
+HAL_StatusTypeDef dac_sine_restart(void)
+{
+  (void)dac_sine_stop();
+  return dac_sine_start();
 }
 
 HAL_StatusTypeDef dac_sine_set_freq(float hz)
@@ -173,4 +193,20 @@ void dac_sine_get_status(dac_sine_status_t *status)
   status->offset_full_scale = s_cfg.offset_full_scale;
   status->lut_length = s_cfg.lut_length;
   status->running = s_running;
+}
+
+bool dac_sine_consume_underrun(void)
+{
+  const bool underrun = s_dma_underrun;
+
+  s_dma_underrun = false;
+  return underrun;
+}
+
+void HAL_DAC_DMAUnderrunCallbackCh1(DAC_HandleTypeDef *hdac_handle)
+{
+  if (hdac_handle == &hdac) {
+    s_dma_underrun = true;
+    s_running = false;
+  }
 }

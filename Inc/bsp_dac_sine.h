@@ -26,8 +26,11 @@ typedef struct {
 
 bool dac_sine_init(const dac_sine_cfg_t *cfg);
 HAL_StatusTypeDef dac_sine_start(void);
+HAL_StatusTypeDef dac_sine_stop(void);
+HAL_StatusTypeDef dac_sine_restart(void);
 HAL_StatusTypeDef dac_sine_set_freq(float hz);
 HAL_StatusTypeDef dac_sine_set_amp_offset(float amp, float offset);
 void dac_sine_get_status(dac_sine_status_t *status);
+bool dac_sine_consume_underrun(void);
 
 #endif /* BSP_DAC_SINE_H */
