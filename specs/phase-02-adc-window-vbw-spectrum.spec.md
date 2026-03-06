@@ -24,6 +24,15 @@
 - `alpha` configurable (`0 < alpha <= 1`), default `0.2`.
 - Reporting:
 - UART line includes `P_1k_dBm`, `P_2k_dBm`, sample rate, fft_len, alpha.
+- Current implementation additionally emits diagnostic fields:
+- `adc_mean`
+- `adc_min`
+- `adc_max`
+- `P_1k_inst_dBm`
+- `P_2k_inst_dBm`
+- `P_1k_vbw_dBm`
+- `P_2k_vbw_dBm`
+- `peak_inst_dBm`
 
 ## Algorithm/Math Notes
 - Power dBm reference must be explicit:
@@ -48,8 +57,14 @@
 - VBW alpha changes smoothing behavior as expected.
 - No frame overrun at configured sample rate.
 
+## Acceptance Notes
+- Phase 02 is accepted in `relative dBm` mode.
+- Current capture path uses `TIM2_TRGO + ADC1 + DMA2_Stream0`.
+- Current FFT implementation uses an in-project radix-2 FFT, not `CMSIS-DSP`; this is an implementation deviation but preserves the specified behavior and interfaces for Phase 02.
+- Absolute dBm calibration remains deferred to a later phase.
+
 ## Exit Checklist
-- [ ] ADC capture verified
-- [ ] FFT + window validated
-- [ ] VBW smoothing validated
-- [ ] 1 kHz/2 kHz dBm telemetry validated
+- [x] ADC capture verified
+- [x] FFT + window validated
+- [x] VBW smoothing validated
+- [x] 1 kHz/2 kHz dBm telemetry validated

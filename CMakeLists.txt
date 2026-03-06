@@ -11,6 +11,7 @@ set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} ${MCU_FLAGS} -x assembler-with-cpp")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${MCU_FLAGS} -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs")
 
 set(STM32CUBE_F4_PATH "C:/Users/ckdfs/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.2" CACHE PATH "STM32Cube FW F4 path")
+set(CMSIS_EXTERNAL_ROOT "${CMAKE_SOURCE_DIR}/third_party/CMSIS" CACHE PATH "External CMSIS root path")
 
 set(STARTUP_FILE "${STM32CUBE_F4_PATH}/Drivers/CMSIS/Device/ST/STM32F4xx/Source/Templates/gcc/startup_stm32f446xx.s")
 set(SYSTEM_FILE  "${STM32CUBE_F4_PATH}/Projects/STM32446E-Nucleo/Templates/Src/system_stm32f4xx.c")
@@ -51,11 +52,15 @@ add_executable(${PROJECT_NAME}.elf
   ${HAL_SOURCES}
 )
 
+target_link_libraries(${PROJECT_NAME}.elf PRIVATE m)
+
 target_include_directories(${PROJECT_NAME}.elf PRIVATE
   Inc
   ${HAL_DIR}/Inc
   ${CMSIS_DIR}/Device/ST/STM32F4xx/Include
-  ${CMSIS_DIR}/Include
+  ${CMSIS_EXTERNAL_ROOT}/Core/Include
+  ${CMSIS_EXTERNAL_ROOT}/Include
+  ${CMSIS_EXTERNAL_ROOT}/DSP/Include
 )
 
 target_compile_definitions(${PROJECT_NAME}.elf PRIVATE
