@@ -20,7 +20,9 @@ Reference netlist:
 - Project bootstrap, HSE clock, SWD flash/debug, hardware pin baseline
 - Phase 01: complete
 - `PC13` blink + `USART1` output (`helloworld` once per second)
-- Phase 02: not started
+- Phase 02: complete
+- `TIM2_TRGO + ADC1 + DMA2_Stream0` capture, Hann window, radix-2 FFT, VBW smoothing, `telemetry_v1` relative dBm output
+- Next planned phase: Phase 03 DAC sine output
 
 Specs and reports:
 - `specs/phase-00-project-bootstrap-and-hw-baseline.spec.md`
@@ -28,12 +30,17 @@ Specs and reports:
 - `specs/phase-02-adc-window-vbw-spectrum.spec.md`
 - `reports/phase-00.md`
 - `reports/phase-01.md`
+- `reports/phase-02.md`
 
 ## Build
 ```powershell
 cmake -S . -B build -G Ninja "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake" "-DCMAKE_MAKE_PROGRAM=C:/ProgramData/chocolatey/bin/ninja.exe"
 cmake --build build -v
 ```
+
+Build notes:
+- Local CMSIS headers are sourced from `third_party/CMSIS`.
+- HAL/device/startup sources still come from `STM32CUBE_F4_PATH`.
 
 ELF output:
 - `build/mzm_mainboard.elf`
@@ -43,9 +50,10 @@ ELF output:
 openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mainboard.elf verify reset exit"
 ```
 
-## Phase 01 Quick Check
-- LED on `PC13` blinks at ~1 Hz cycle.
-- `USART1` at `115200 8N1` receives `helloworld` once per second.
+## Phase 02 Quick Check
+- LED on `PC13` still blinks at ~1 Hz cycle.
+- `USART1` at `115200 8N1` still emits `helloworld` once per second.
+- `telemetry_v1` emits `adc_status`, `adc_mean/min/max`, and `P_1k/P_2k` instant + VBW values once per report interval.
 
 ## Repository Layout
 - `Src/`, `Inc/`: generated + user firmware code

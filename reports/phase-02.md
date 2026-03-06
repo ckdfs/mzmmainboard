@@ -54,7 +54,7 @@
 - `P_1k - P_2k ≈ 27 dB`
 - Fixed build system gap in `CMakeLists.txt`:
 - linked math library `m`
-- switched CMSIS include path to a valid local CMSIS installation
+- switched CMSIS include path to the repo-local `third_party/CMSIS` copy
 
 ## Verification Gaps
 - dBm remains relative, not yet calibrated to a physical power reference.
