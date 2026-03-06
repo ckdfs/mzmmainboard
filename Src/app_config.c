@@ -8,6 +8,10 @@ static const app_config_t s_app_config_default = {
   .report_interval_ms = 1000U,
   .led_toggle_period_ms = 500U,
   .uart_baudrate = 115200U,
+  .dac_sine_frequency_hz = 1000.0f,
+  .dac_sine_amplitude_full_scale = 0.20f,
+  .dac_sine_offset_full_scale = 0.50f,
+  .dac_sine_lut_length = 128U,
   .dbm_mode = APP_DBM_MODE_RELATIVE
 };
 

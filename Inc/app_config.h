@@ -15,6 +15,10 @@ typedef struct {
   uint32_t report_interval_ms;
   uint32_t led_toggle_period_ms;
   uint32_t uart_baudrate;
+  float dac_sine_frequency_hz;
+  float dac_sine_amplitude_full_scale;
+  float dac_sine_offset_full_scale;
+  uint32_t dac_sine_lut_length;
   app_dbm_mode_t dbm_mode;
 } app_config_t;
 

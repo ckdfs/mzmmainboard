@@ -22,15 +22,19 @@ Reference netlist:
 - `PC13` blink + `USART1` output (`helloworld` once per second)
 - Phase 02: complete
 - `TIM2_TRGO + ADC1 + DMA2_Stream0` capture, Hann window, radix-2 FFT, VBW smoothing, `telemetry_v1` relative dBm output
-- Next planned phase: Phase 03 DAC sine output
+- Phase 03: complete
+- `PA4` DAC sine path verified with `TIM6_TRGO + DAC1 + DMA1_Stream5`, `128` samples/cycle, measured about `995 Hz`
+- Next planned phase: Phase 04 demo integration and extension hooks
 
 Specs and reports:
 - `specs/phase-00-project-bootstrap-and-hw-baseline.spec.md`
 - `specs/phase-01-blinky-uart.spec.md`
 - `specs/phase-02-adc-window-vbw-spectrum.spec.md`
+- `specs/phase-03-dac-sine-output.spec.md`
 - `reports/phase-00.md`
 - `reports/phase-01.md`
 - `reports/phase-02.md`
+- `reports/phase-03.md`
 
 ## Build
 ```powershell

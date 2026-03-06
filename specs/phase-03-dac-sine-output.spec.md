@@ -33,6 +33,6 @@
 - CPU load remains within budget when ADC+DSP are active.
 
 ## Exit Checklist
-- [ ] 1 kHz sine present on PA4
-- [ ] Frequency tolerance met
-- [ ] Concurrency with DSP path validated
+- [x] 1 kHz sine present on PA4
+- [x] Frequency tolerance met
+- [x] Concurrency with DSP path validated

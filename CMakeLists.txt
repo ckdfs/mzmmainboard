@@ -10,7 +10,7 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${MCU_FLAGS} -ffunction-sections -fdata-sect
 set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} ${MCU_FLAGS} -x assembler-with-cpp")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${MCU_FLAGS} -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs")
 
-set(STM32CUBE_F4_PATH "C:/Users/ckdfs/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.2" CACHE PATH "STM32Cube FW F4 path")
+set(STM32CUBE_F4_PATH "C:/Users/ckdfs/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.0" CACHE PATH "STM32Cube FW F4 path")
 set(CMSIS_EXTERNAL_ROOT "${CMAKE_SOURCE_DIR}/third_party/CMSIS" CACHE PATH "External CMSIS root path")
 
 set(STARTUP_FILE "${STM32CUBE_F4_PATH}/Drivers/CMSIS/Device/ST/STM32F4xx/Source/Templates/gcc/startup_stm32f446xx.s")

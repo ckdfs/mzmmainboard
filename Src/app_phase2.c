@@ -7,6 +7,7 @@
 #include "adc.h"
 #include "app_config.h"
 #include "bsp_adc.h"
+#include "bsp_dac_sine.h"
 #include "bsp_led.h"
 #include "bsp_uart.h"
 #include "dsp_spectrum.h"
@@ -19,6 +20,7 @@ static uint32_t s_last_report_ms = 0U;
 static float s_frame[DSP_MAX_FFT_LENGTH];
 static char s_telemetry_line[280];
 static bool s_phase2_ready = false;
+static bool s_dac_ready = false;
 
 typedef struct {
   float mean;
@@ -136,6 +138,8 @@ static void APP_EmitTelemetry(
 void app_phase2_init(void)
 {
   dsp_spectrum_cfg_t dsp_cfg;
+  dac_sine_cfg_t dac_cfg;
+  dac_sine_status_t dac_status;
 
   s_cfg = app_config_get_default();
   bsp_adc_init(&hadc1);
@@ -146,9 +150,37 @@ void app_phase2_init(void)
   dsp_cfg.amplitude_correction = 2.0f;
   s_phase2_ready = dsp_spectrum_init(&dsp_cfg);
 
+  dac_cfg.frequency_hz = s_cfg->dac_sine_frequency_hz;
+  dac_cfg.amplitude_full_scale = s_cfg->dac_sine_amplitude_full_scale;
+  dac_cfg.offset_full_scale = s_cfg->dac_sine_offset_full_scale;
+  dac_cfg.lut_length = s_cfg->dac_sine_lut_length;
+  s_dac_ready = dac_sine_init(&dac_cfg);
+  if (s_dac_ready) {
+    s_dac_ready = (dac_sine_start() == HAL_OK);
+  }
+
   s_last_led_toggle_ms = HAL_GetTick();
   s_last_report_ms = HAL_GetTick();
   bsp_uart_log(APP_HEARTBEAT_MESSAGE);
+  dac_sine_get_status(&dac_status);
+  if (s_dac_ready && dac_status.running) {
+    (void)snprintf(
+      s_telemetry_line,
+      sizeof(s_telemetry_line),
+      "dac_sine_v1 status=ok freq_hz=%lu update_rate_hz=%lu amp_fs=",
+      (unsigned long)(dac_status.frequency_hz + 0.5f),
+      (unsigned long)(dac_status.update_rate_hz + 0.5f));
+    APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "", dac_status.amplitude_full_scale);
+    APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "offset_fs=", dac_status.offset_full_scale);
+    APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "lut=", dac_status.lut_length);
+    (void)snprintf(
+      s_telemetry_line + strlen(s_telemetry_line),
+      sizeof(s_telemetry_line) - strlen(s_telemetry_line),
+      "\r\n");
+    bsp_uart_log(s_telemetry_line);
+  } else {
+    bsp_uart_log("dac_sine_v1 status=err\r\n");
+  }
 }
 
 void app_phase2_tick(void)
