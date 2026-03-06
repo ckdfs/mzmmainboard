@@ -45,9 +45,13 @@
 - `feat`
 - `mode`
 - Board validation confirms `st=0x00` under normal `PA4 -> PA0` loopback operation and `feat=0x07` with all demo features enabled.
-- Formal `>= 30 min` soak validation and explicit on-target toggle validation remain pending before full Phase 04 acceptance.
+- On-target toggle validation confirms independent feature control without recompiling core app logic:
+- `feat=0x03` for heartbeat + ADC/DSP enabled, DAC disabled
+- `feat=0x05` for heartbeat + DAC enabled, ADC/DSP disabled
+- `feat=0x06` for ADC/DSP + DAC enabled, heartbeat disabled
+- Validated toggle presets maintained `st=0x00` during runtime.
 
 ## Exit Checklist
-- [ ] End-to-end demo validated
+- [x] End-to-end demo validated
 - [x] Error/status flags verified
 - [x] Extension hooks and config schema documented

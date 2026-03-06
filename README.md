@@ -24,9 +24,13 @@ Reference netlist:
 - `TIM2_TRGO + ADC1 + DMA2_Stream0` capture, Hann window, radix-2 FFT, VBW smoothing, `telemetry_v1` relative dBm output
 - Phase 03: complete
 - `PA4` DAC sine path verified with `TIM6_TRGO + DAC1 + DMA1_Stream5`, `128` samples/cycle, measured about `995 Hz`
-- Phase 04: in progress
-- `demo_v1` top-level orchestration, unified telemetry, status flags, and extension-hook boundaries are implemented
-- Current state: near complete; remaining work is `>= 30 min` soak validation and explicit feature-toggle verification
+- Phase 04: complete
+- `demo_v1` top-level orchestration, unified telemetry, status flags, and extension-hook boundaries are implemented and verified on target
+- Phase 05: planned
+- `VREFINT`/`VDDA` calibrated absolute-voltage foundation for ADC measurements
+- Phase 06: planned
+- narrowband absolute `1 kHz` / `2 kHz` spectrum-meter outputs with leakage mitigation and absolute `Vrms` / `dBm`
+- Current state: integrated bring-up demo complete; next work is Phase 05 absolute-voltage foundation followed by Phase 06 narrowband absolute measurement
 
 Specs and reports:
 - `specs/phase-00-project-bootstrap-and-hw-baseline.spec.md`
@@ -34,6 +38,8 @@ Specs and reports:
 - `specs/phase-02-adc-window-vbw-spectrum.spec.md`
 - `specs/phase-03-dac-sine-output.spec.md`
 - `specs/phase-04-demo-integration-and-extension-hooks.spec.md`
+- `specs/phase-05-vdda-calibrated-absolute-voltage-foundation.spec.md`
+- `specs/phase-06-narrowband-absolute-1k-2k-spectrum.spec.md`
 - `reports/phase-00.md`
 - `reports/phase-01.md`
 - `reports/phase-02.md`

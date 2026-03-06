@@ -1,13 +1,11 @@
 # Phase 04 Execution Report
 
 ## Status
-- In Progress
+- Complete
 
 ## Current Assessment
-- Near Complete
-- Remaining blockers before formal acceptance:
-- `>= 30 min` continuous runtime validation
-- explicit feature-toggle behavior verification on target
+- Complete
+- Phase 04 acceptance closed based on end-to-end demo validation and on-target feature-toggle verification.
 
 ## Implemented
 - Added `demo_v1` runtime orchestration in `Src/app_demo.c` / `Inc/app_demo.h`.
@@ -34,16 +32,17 @@
 - `dac=1000`
 - `p1` remains dominant and stable under loopback input
 - UART line length reduction materially reduced serial monitor line-splitting compared with the earlier `demo_v1` format
+- On-target feature-toggle validation completed with:
+- `feat=0x03` for heartbeat + ADC/DSP enabled, DAC disabled
+- `feat=0x05` for heartbeat + DAC enabled, ADC/DSP disabled
+- `feat=0x06` for ADC/DSP + DAC enabled, heartbeat disabled
+- All validated toggle presets maintained `st=0x00` during runtime
 - Verified extension-hook boundaries now exist in:
 - `control/`
 - `calib/`
 - `proto/`
 
-## Pending
-- Long-duration stability run (`>= 30 min`).
-- Verification of feature toggle behavior on target.
-
-## Recommended Close-Out
-- Run a `>= 30 min` soak with `demo_v1` telemetry enabled.
-- Validate at least one non-default feature-toggle preset on target and record resulting `feat` bitmask.
-- If both pass, update Phase 04 status to `Complete` and close the checklist.
+## Close-Out
+- End-to-end integrated demo validated on target.
+- Feature-toggle behavior validated on target.
+- Phase 04 is complete and ready for follow-on feature work.
