@@ -8,7 +8,7 @@ STM32F446RET6 firmware project for phased MZM mainboard bring-up.
 - Phase 02: complete
 - Phase 03: complete
 - Phase 04: complete
-- Phase 05: implemented and bench-validated on loopback; external voltage cross-check still pending
+- Phase 05: complete
 - Phase 06: not started
 
 ## Build

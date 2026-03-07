@@ -55,7 +55,7 @@
 - External analog-front-end gain/loss and source/load impedance calibration remain deferred to the next phase.
 
 ## Exit Checklist
-- [ ] `VREFINT` acquisition validated
-- [ ] `vdda_mv` telemetry validated
-- [ ] Absolute voltage scaling path integrated
-- [ ] Phase 04 demo behavior preserved
+- [x] `VREFINT` acquisition validated
+- [x] `vdda_mv` telemetry validated
+- [x] Absolute voltage scaling path integrated
+- [x] Phase 04 demo behavior preserved
