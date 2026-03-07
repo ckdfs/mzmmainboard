@@ -10,10 +10,11 @@
 #include "bsp_dac_sine.h"
 #include "bsp_led.h"
 #include "bsp_uart.h"
+#include "calib_vdda.h"
 #include "dsp_spectrum.h"
 
 #define APP_HEARTBEAT_MESSAGE "helloworld\r\n"
-#define APP_DEMO_TELEMETRY_BUFFER_SIZE 320U
+#define APP_DEMO_TELEMETRY_BUFFER_SIZE 420U
 
 typedef enum {
   APP_DEMO_FLAG_ADC_ERROR = (1UL << 0),
@@ -38,9 +39,19 @@ typedef struct {
 } app_adc_stats_t;
 
 typedef struct {
+  uint32_t mean_mv;
+  uint32_t min_mv;
+  uint32_t max_mv;
+} app_adc_voltage_stats_t;
+
+typedef struct {
   spectrum_out_t spectrum;
   app_adc_stats_t adc_stats;
+  app_adc_voltage_stats_t adc_voltage_stats;
   HAL_StatusTypeDef capture_status;
+  HAL_StatusTypeDef vrefint_status;
+  uint16_t vrefint_raw;
+  uint32_t vdda_mv;
 } app_demo_frame_result_t;
 
 static const app_config_t *s_cfg = NULL;
@@ -51,6 +62,8 @@ static char s_telemetry_line[APP_DEMO_TELEMETRY_BUFFER_SIZE];
 static bool s_adc_dsp_ready = false;
 static bool s_dac_ready = false;
 static uint32_t s_status_flags = 0U;
+static uint32_t s_latest_vdda_mv = 0U;
+static uint16_t s_latest_vrefint_raw = 0U;
 
 static int32_t APP_ToDeci(float value)
 {
@@ -154,6 +167,33 @@ static app_adc_stats_t APP_ComputeAdcStats(const float *samples, size_t count)
   return stats;
 }
 
+static app_adc_voltage_stats_t APP_ComputeVoltageStats(const app_adc_stats_t *stats, uint32_t vdda_mv)
+{
+  app_adc_voltage_stats_t voltage_stats = {0U, 0U, 0U};
+
+  if ((stats == NULL) || (vdda_mv == 0U)) {
+    return voltage_stats;
+  }
+
+  voltage_stats.mean_mv = calib_adc_code_to_millivolts((uint16_t)(stats->mean + 0.5f), vdda_mv);
+  voltage_stats.min_mv = calib_adc_code_to_millivolts((uint16_t)(stats->min + 0.5f), vdda_mv);
+  voltage_stats.max_mv = calib_adc_code_to_millivolts((uint16_t)(stats->max + 0.5f), vdda_mv);
+  return voltage_stats;
+}
+
+static void APP_ScaleFrameToVolts(float *samples, size_t count, uint32_t vdda_mv)
+{
+  size_t i;
+
+  if ((samples == NULL) || (vdda_mv == 0U)) {
+    return;
+  }
+
+  for (i = 0U; i < count; ++i) {
+    samples[i] = calib_adc_code_to_volts((uint16_t)(samples[i] + 0.5f), vdda_mv);
+  }
+}
+
 static void APP_InitSpectrumDefaults(spectrum_out_t *spectrum)
 {
   if (spectrum == NULL) {
@@ -166,6 +206,28 @@ static void APP_InitSpectrumDefaults(spectrum_out_t *spectrum)
   spectrum->p_1k_vbw_dbm = -120.0f;
   spectrum->p_2k_vbw_dbm = -120.0f;
   spectrum->peak_inst_dbm = -120.0f;
+}
+
+static void APP_UpdateVddaMeasurement(app_demo_frame_result_t *frame)
+{
+  uint16_t raw_value = 0U;
+  uint32_t measured_vdda_mv = 0U;
+
+  if (frame == NULL) {
+    return;
+  }
+
+  frame->vrefint_status = bsp_adc_read_vrefint_raw(&raw_value);
+  if (frame->vrefint_status == HAL_OK) {
+    measured_vdda_mv = calib_compute_vdda_mv(raw_value);
+    if (measured_vdda_mv != 0U) {
+      s_latest_vrefint_raw = raw_value;
+      s_latest_vdda_mv = measured_vdda_mv;
+    }
+  }
+
+  frame->vrefint_raw = s_latest_vrefint_raw;
+  frame->vdda_mv = s_latest_vdda_mv;
 }
 
 static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_result_t *frame)
@@ -199,6 +261,11 @@ static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_res
   APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_vbw_dBm=", frame->spectrum.p_1k_vbw_dbm);
   APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_vbw_dBm=", frame->spectrum.p_2k_vbw_dbm);
   APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "peak_inst_dBm=", frame->spectrum.peak_inst_dbm);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vrefint_raw=", frame->vrefint_raw);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vdda_mv=", frame->vdda_mv);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_mean_mv=", frame->adc_voltage_stats.mean_mv);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_min_mv=", frame->adc_voltage_stats.min_mv);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_max_mv=", frame->adc_voltage_stats.max_mv);
   (void)snprintf(
     s_telemetry_line + strlen(s_telemetry_line),
     sizeof(s_telemetry_line) - strlen(s_telemetry_line),
@@ -227,6 +294,7 @@ static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_resul
   APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p1=", frame->spectrum.p_1k_vbw_dbm);
   APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p2=", frame->spectrum.p_2k_vbw_dbm);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac=", (uint32_t)(dac_status.frequency_hz + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vdda_mv=", frame->vdda_mv);
   APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "st=", s_status_flags);
   APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "feat=", APP_GetFeatureMask());
   (void)snprintf(
@@ -274,7 +342,11 @@ static void APP_RunAdcDsp(app_demo_frame_result_t *frame)
 
   APP_InitSpectrumDefaults(&frame->spectrum);
   frame->capture_status = HAL_OK;
+  frame->vrefint_status = HAL_ERROR;
+  frame->vrefint_raw = s_latest_vrefint_raw;
+  frame->vdda_mv = s_latest_vdda_mv;
   memset(&frame->adc_stats, 0, sizeof(frame->adc_stats));
+  memset(&frame->adc_voltage_stats, 0, sizeof(frame->adc_voltage_stats));
 
   if (!s_cfg->enable_adc_dsp) {
     return;
@@ -283,6 +355,11 @@ static void APP_RunAdcDsp(app_demo_frame_result_t *frame)
   if (!s_adc_dsp_ready) {
     APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
     return;
+  }
+
+  APP_UpdateVddaMeasurement(frame);
+  if ((frame->vrefint_status != HAL_OK) && (frame->vdda_mv == 0U)) {
+    APP_SetFlag(APP_DEMO_FLAG_ADC_ERROR);
   }
 
   frame->capture_status = adc_capture_start(s_frame, s_cfg->fft_length, s_cfg->sample_rate_hz);
@@ -303,6 +380,9 @@ static void APP_RunAdcDsp(app_demo_frame_result_t *frame)
   APP_ClearFlag(APP_DEMO_FLAG_ADC_OVERRUN);
 
   frame->adc_stats = APP_ComputeAdcStats(s_frame, s_cfg->fft_length);
+  frame->adc_voltage_stats = APP_ComputeVoltageStats(&frame->adc_stats, frame->vdda_mv);
+  APP_ScaleFrameToVolts(s_frame, s_cfg->fft_length, frame->vdda_mv);
+
   dsp_start_ms = HAL_GetTick();
   if (!dsp_process_frame(s_frame, s_cfg->fft_length, &frame->spectrum)) {
     APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
@@ -326,6 +406,8 @@ void app_demo_init(void)
   s_status_flags = 0U;
   s_last_led_toggle_ms = HAL_GetTick();
   s_last_report_ms = HAL_GetTick();
+  s_latest_vdda_mv = 0U;
+  s_latest_vrefint_raw = 0U;
 
   bsp_adc_init(&hadc1);
 

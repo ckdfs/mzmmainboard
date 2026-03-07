@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 
+if(DEFINED CMAKE_TOOLCHAIN_FILE)
+  set(CMAKE_TOOLCHAIN_FILE "${CMAKE_TOOLCHAIN_FILE}" CACHE FILEPATH "CMake toolchain file")
+endif()
+
 project(mzm_mainboard C ASM)
 
 set(CMAKE_C_STANDARD 11)
@@ -10,8 +14,30 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${MCU_FLAGS} -ffunction-sections -fdata-sect
 set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} ${MCU_FLAGS} -x assembler-with-cpp")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${MCU_FLAGS} -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs")
 
-set(STM32CUBE_F4_PATH "C:/Users/ckdfs/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.0" CACHE PATH "STM32Cube FW F4 path")
+set(STM32CUBE_F4_PATH "" CACHE PATH "STM32Cube FW F4 path")
 set(CMSIS_EXTERNAL_ROOT "${CMAKE_SOURCE_DIR}/third_party/CMSIS" CACHE PATH "External CMSIS root path")
+
+if(NOT STM32CUBE_F4_PATH)
+  set(_stm32cube_f4_default_paths
+    "$ENV{STM32CUBE_F4_PATH}"
+    "$ENV{USERPROFILE}/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.0"
+    "$ENV{HOME}/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.0"
+  )
+
+  foreach(_candidate IN LISTS _stm32cube_f4_default_paths)
+    if(_candidate AND EXISTS "${_candidate}")
+      set(STM32CUBE_F4_PATH "${_candidate}" CACHE PATH "STM32Cube FW F4 path" FORCE)
+      break()
+    endif()
+  endforeach()
+endif()
+
+if(NOT STM32CUBE_F4_PATH OR NOT EXISTS "${STM32CUBE_F4_PATH}")
+  message(FATAL_ERROR
+    "STM32CUBE_F4_PATH is not set to a valid STM32Cube FW F4 directory. "
+    "Set the cache entry or environment variable STM32CUBE_F4_PATH, "
+    "for example: -DSTM32CUBE_F4_PATH=C:/Users/<user>/STM32Cube/Repository/STM32Cube_FW_F4_V1.26.0")
+endif()
 
 set(STARTUP_FILE "${STM32CUBE_F4_PATH}/Drivers/CMSIS/Device/ST/STM32F4xx/Source/Templates/gcc/startup_stm32f446xx.s")
 set(SYSTEM_FILE  "${STM32CUBE_F4_PATH}/Projects/STM32446E-Nucleo/Templates/Src/system_stm32f4xx.c")

@@ -3,8 +3,14 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "adc.h"
 #include "dsp_spectrum.h"
 #include "tim.h"
+
+#define BSP_ADC_FRAME_CHANNEL ADC_CHANNEL_0
+#define BSP_ADC_FRAME_SAMPLE_TIME ADC_SAMPLETIME_144CYCLES
+#define BSP_ADC_VREFINT_SAMPLE_TIME ADC_SAMPLETIME_480CYCLES
+#define BSP_ADC_VREFINT_STABILIZATION_DELAY_MS 1U
 
 static ADC_HandleTypeDef *s_hadc = NULL;
 static uint16_t s_dma_samples[DSP_MAX_FFT_LENGTH];
@@ -47,6 +53,57 @@ static HAL_StatusTypeDef BSP_ADC_ConfigureTriggerTimer(uint32_t sample_rate_hz)
   __HAL_TIM_CLEAR_FLAG(&htim2, TIM_FLAG_UPDATE);
   htim2.Instance->EGR = TIM_EGR_UG;
 
+  return HAL_OK;
+}
+
+static HAL_StatusTypeDef BSP_ADC_ApplyFrameConfig(void)
+{
+  ADC_ChannelConfTypeDef sConfig = {0};
+
+  s_hadc->Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_RISING;
+  s_hadc->Init.ExternalTrigConv = ADC_EXTERNALTRIGCONV_T2_TRGO;
+  s_hadc->Init.DMAContinuousRequests = ENABLE;
+  s_hadc->Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+
+  if (HAL_ADC_Init(s_hadc) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    return HAL_ERROR;
+  }
+
+  sConfig.Channel = BSP_ADC_FRAME_CHANNEL;
+  sConfig.Rank = 1;
+  sConfig.SamplingTime = BSP_ADC_FRAME_SAMPLE_TIME;
+  if (HAL_ADC_ConfigChannel(s_hadc, &sConfig) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    return HAL_ERROR;
+  }
+
+  return HAL_OK;
+}
+
+static HAL_StatusTypeDef BSP_ADC_ApplyVrefintConfig(void)
+{
+  ADC_ChannelConfTypeDef sConfig = {0};
+
+  s_hadc->Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  s_hadc->Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  s_hadc->Init.DMAContinuousRequests = DISABLE;
+  s_hadc->Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+
+  if (HAL_ADC_Init(s_hadc) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    return HAL_ERROR;
+  }
+
+  sConfig.Channel = ADC_CHANNEL_VREFINT;
+  sConfig.Rank = 1;
+  sConfig.SamplingTime = BSP_ADC_VREFINT_SAMPLE_TIME;
+  if (HAL_ADC_ConfigChannel(s_hadc, &sConfig) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    return HAL_ERROR;
+  }
+
+  HAL_Delay(BSP_ADC_VREFINT_STABILIZATION_DELAY_MS);
   return HAL_OK;
 }
 
@@ -117,6 +174,56 @@ HAL_StatusTypeDef adc_capture_start(float *samples, size_t count, uint32_t sampl
   }
 
   return HAL_OK;
+}
+
+HAL_StatusTypeDef bsp_adc_read_vrefint_raw(uint16_t *raw_value)
+{
+  HAL_StatusTypeDef status = HAL_OK;
+
+  if ((s_hadc == NULL) || (raw_value == NULL)) {
+    return HAL_ERROR;
+  }
+
+  if ((s_hadc->State & HAL_ADC_STATE_REG_BUSY) != 0U) {
+    return HAL_BUSY;
+  }
+
+  s_last_adc_error = 0U;
+  *raw_value = 0U;
+
+  (void)HAL_TIM_Base_Stop(&htim2);
+  (void)HAL_ADC_Stop_DMA(s_hadc);
+  (void)HAL_ADC_Stop(s_hadc);
+  __HAL_ADC_CLEAR_FLAG(s_hadc, ADC_FLAG_EOC | ADC_FLAG_OVR | ADC_FLAG_STRT);
+
+  if (BSP_ADC_ApplyVrefintConfig() != HAL_OK) {
+    status = HAL_ERROR;
+    goto restore_frame_config;
+  }
+
+  if (HAL_ADC_Start(s_hadc) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    status = HAL_ERROR;
+    goto restore_frame_config;
+  }
+
+  if (HAL_ADC_PollForConversion(s_hadc, 10U) != HAL_OK) {
+    s_last_adc_error = HAL_ADC_GetError(s_hadc);
+    status = HAL_TIMEOUT;
+    goto stop_and_restore_frame_config;
+  }
+
+  *raw_value = (uint16_t)HAL_ADC_GetValue(s_hadc);
+
+stop_and_restore_frame_config:
+  (void)HAL_ADC_Stop(s_hadc);
+
+restore_frame_config:
+  if (BSP_ADC_ApplyFrameConfig() != HAL_OK) {
+    status = HAL_ERROR;
+  }
+
+  return status;
 }
 
 uint32_t bsp_adc_get_last_error(void)

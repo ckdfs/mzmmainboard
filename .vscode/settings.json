@@ -1,0 +1,6 @@
+{
+  "cmake.useCMakePresets": "always",
+  "cmake.configureOnOpen": false,
+  "cmake.defaultConfigurePreset": "arm-gcc-debug",
+  "cmake.defaultBuildPreset": "arm-gcc-debug"
+}
