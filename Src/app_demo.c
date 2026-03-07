@@ -57,13 +57,18 @@ typedef struct {
 static const app_config_t *s_cfg = NULL;
 static uint32_t s_last_led_toggle_ms = 0U;
 static uint32_t s_last_report_ms = 0U;
+static uint32_t s_last_process_ms = 0U;
+static uint32_t s_frame_interval_ms = 0U;
 static float s_frame[DSP_MAX_FFT_LENGTH];
 static char s_telemetry_line[APP_DEMO_TELEMETRY_BUFFER_SIZE];
 static bool s_adc_dsp_ready = false;
 static bool s_dac_ready = false;
+static bool s_have_frame = false;
 static uint32_t s_status_flags = 0U;
 static uint32_t s_latest_vdda_mv = 0U;
 static uint16_t s_latest_vrefint_raw = 0U;
+static uint32_t s_report_counter = 0U;
+static app_demo_frame_result_t s_latest_frame;
 
 static int32_t APP_ToDeci(float value)
 {
@@ -72,6 +77,15 @@ static int32_t APP_ToDeci(float value)
   }
 
   return (int32_t)((value * 10.0f) - 0.5f);
+}
+
+static int32_t APP_ToCenti(float value)
+{
+  if (value >= 0.0f) {
+    return (int32_t)((value * 100.0f) + 0.5f);
+  }
+
+  return (int32_t)((value * 100.0f) - 0.5f);
 }
 
 static void APP_AppendSignedDeci(char *dst, size_t dst_size, const char *label, float value)
@@ -90,6 +104,24 @@ static void APP_AppendSignedDeci(char *dst, size_t dst_size, const char *label, 
   }
 
   (void)snprintf(dst + used, dst_size - used, "%s%d.%01ld ", label, (int)integer, (long)fractional);
+}
+
+static void APP_AppendSignedCenti(char *dst, size_t dst_size, const char *label, float value)
+{
+  const size_t used = strlen(dst);
+  const int32_t scaled = APP_ToCenti(value);
+  const int32_t integer = scaled / 100;
+  int32_t fractional = scaled % 100;
+
+  if (fractional < 0) {
+    fractional = -fractional;
+  }
+
+  if (used >= dst_size) {
+    return;
+  }
+
+  (void)snprintf(dst + used, dst_size - used, "%s%d.%02ld ", label, (int)integer, (long)fractional);
 }
 
 static void APP_AppendUnsigned(char *dst, size_t dst_size, const char *label, uint32_t value)
@@ -206,6 +238,12 @@ static void APP_InitSpectrumDefaults(spectrum_out_t *spectrum)
   spectrum->p_1k_vbw_dbm = -120.0f;
   spectrum->p_2k_vbw_dbm = -120.0f;
   spectrum->peak_inst_dbm = -120.0f;
+  spectrum->v_1k_rms = 0.0f;
+  spectrum->v_2k_rms = 0.0f;
+  spectrum->p_1k_abs_dbm = -120.0f;
+  spectrum->p_2k_abs_dbm = -120.0f;
+  spectrum->p_1k_abs_naive_dbm = -120.0f;
+  spectrum->p_2k_abs_naive_dbm = -120.0f;
 }
 
 static void APP_UpdateVddaMeasurement(app_demo_frame_result_t *frame)
@@ -240,12 +278,12 @@ static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_res
   (void)snprintf(
     s_telemetry_line,
     sizeof(s_telemetry_line),
-    "telemetry_v%lu uptime_ms=%lu sample_rate_hz=%lu fft_len=%lu alpha=",
+    "telemetry_v%lu uptime_ms=%lu sample_rate_hz=%lu fft_len=%lu vbw_hz=",
     (unsigned long)s_cfg->telemetry_version,
     (unsigned long)uptime_ms,
     (unsigned long)s_cfg->sample_rate_hz,
     (unsigned long)s_cfg->fft_length);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_alpha);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_hz);
   (void)snprintf(
     s_telemetry_line + strlen(s_telemetry_line),
     sizeof(s_telemetry_line) - strlen(s_telemetry_line),
@@ -256,11 +294,11 @@ static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_res
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_mean=", (uint32_t)(frame->adc_stats.mean + 0.5f));
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_min=", (uint32_t)(frame->adc_stats.min + 0.5f));
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_max=", (uint32_t)(frame->adc_stats.max + 0.5f));
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_inst_dBm=", frame->spectrum.p_1k_inst_dbm);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_inst_dBm=", frame->spectrum.p_2k_inst_dbm);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_vbw_dBm=", frame->spectrum.p_1k_vbw_dbm);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_vbw_dBm=", frame->spectrum.p_2k_vbw_dbm);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "peak_inst_dBm=", frame->spectrum.peak_inst_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_inst_dBm=", frame->spectrum.p_1k_inst_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_inst_dBm=", frame->spectrum.p_2k_inst_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "P_1k_vbw_dBm=", frame->spectrum.p_1k_vbw_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "P_2k_vbw_dBm=", frame->spectrum.p_2k_vbw_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "peak_inst_dBm=", frame->spectrum.peak_inst_dbm);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vrefint_raw=", frame->vrefint_raw);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vdda_mv=", frame->vdda_mv);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_mean_mv=", frame->adc_voltage_stats.mean_mv);
@@ -271,6 +309,24 @@ static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_res
     sizeof(s_telemetry_line) - strlen(s_telemetry_line),
     "\r\n");
   bsp_uart_log(s_telemetry_line);
+}
+
+static bool APP_ShouldEmitLegacyTelemetry(void)
+{
+  if (s_cfg->legacy_telemetry_interval_reports == 0U) {
+    return false;
+  }
+
+  return ((s_report_counter % s_cfg->legacy_telemetry_interval_reports) == 0U);
+}
+
+static bool APP_ShouldProcessFrame(uint32_t now)
+{
+  if ((!s_cfg->enable_adc_dsp) || (s_frame_interval_ms == 0U)) {
+    return false;
+  }
+
+  return ((now - s_last_process_ms) >= s_frame_interval_ms);
 }
 
 static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_result_t *frame)
@@ -286,14 +342,20 @@ static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_resul
   (void)snprintf(
     s_telemetry_line,
     sizeof(s_telemetry_line),
-    "demo_v1 up_ms=%lu fs=%lu n=%lu a=",
+    "demo_v1 up_ms=%lu fs=%lu n=%lu vbw=",
     (unsigned long)uptime_ms,
     (unsigned long)s_cfg->sample_rate_hz,
     (unsigned long)s_cfg->fft_length);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_alpha);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p1=", frame->spectrum.p_1k_vbw_dbm);
-  APP_AppendSignedDeci(s_telemetry_line, sizeof(s_telemetry_line), "p2=", frame->spectrum.p_2k_vbw_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "", s_cfg->vbw_hz);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "p1=", frame->spectrum.p_1k_vbw_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "p2=", frame->spectrum.p_2k_vbw_dbm);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "v1=", (uint32_t)((frame->spectrum.v_1k_rms * 1000.0f) + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "v2=", (uint32_t)((frame->spectrum.v_2k_rms * 1000.0f) + 0.5f));
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "a1=", frame->spectrum.p_1k_abs_dbm);
+  APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "a2=", frame->spectrum.p_2k_abs_dbm);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac=", (uint32_t)(dac_status.frequency_hz + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "nb=", s_cfg->narrowband_bins_each_side);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "R=", (uint32_t)(s_cfg->reference_impedance_ohm + 0.5f));
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vdda_mv=", frame->vdda_mv);
   APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "st=", s_status_flags);
   APP_AppendHex(s_telemetry_line, sizeof(s_telemetry_line), "feat=", APP_GetFeatureMask());
@@ -406,15 +468,24 @@ void app_demo_init(void)
   s_status_flags = 0U;
   s_last_led_toggle_ms = HAL_GetTick();
   s_last_report_ms = HAL_GetTick();
+  s_frame_interval_ms =
+    (uint32_t)(((1000UL * s_cfg->fft_length) + (s_cfg->sample_rate_hz - 1UL)) / s_cfg->sample_rate_hz);
+  s_last_process_ms = HAL_GetTick() - s_frame_interval_ms;
   s_latest_vdda_mv = 0U;
   s_latest_vrefint_raw = 0U;
+  s_report_counter = 0U;
+  s_have_frame = false;
+  memset(&s_latest_frame, 0, sizeof(s_latest_frame));
 
   bsp_adc_init(&hadc1);
 
   dsp_cfg.sample_rate_hz = s_cfg->sample_rate_hz;
   dsp_cfg.fft_length = s_cfg->fft_length;
-  dsp_cfg.vbw_alpha = s_cfg->vbw_alpha;
+  dsp_cfg.vbw_hz = s_cfg->vbw_hz;
   dsp_cfg.amplitude_correction = 2.0f;
+  dsp_cfg.reference_impedance_ohm = s_cfg->reference_impedance_ohm;
+  dsp_cfg.narrowband_bins_each_side = s_cfg->narrowband_bins_each_side;
+  dsp_cfg.absolute_amplitude_calibration = s_cfg->absolute_amplitude_calibration;
   s_adc_dsp_ready = dsp_spectrum_init(&dsp_cfg);
   if (!s_adc_dsp_ready) {
     APP_SetFlag(APP_DEMO_FLAG_DSP_ERROR);
@@ -447,13 +518,21 @@ void app_demo_tick(void)
   APP_ServiceHeartbeat(now);
   APP_ServiceDacFaults();
 
-  if ((now - s_last_report_ms) >= s_cfg->report_interval_ms) {
-    app_demo_frame_result_t frame;
+  if (APP_ShouldProcessFrame(now)) {
+    s_last_process_ms = now;
+    APP_RunAdcDsp(&s_latest_frame);
+    s_have_frame = true;
+  }
 
+  if ((now - s_last_report_ms) >= s_cfg->report_interval_ms) {
     s_last_report_ms = now;
-    APP_RunAdcDsp(&frame);
-    APP_EmitLegacyTelemetry(now, &frame);
-    APP_EmitDemoTelemetry(now, &frame);
+    ++s_report_counter;
+    if (s_have_frame) {
+      if (APP_ShouldEmitLegacyTelemetry()) {
+        APP_EmitLegacyTelemetry(now, &s_latest_frame);
+      }
+      APP_EmitDemoTelemetry(now, &s_latest_frame);
+    }
   }
 }
 

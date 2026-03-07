@@ -11,8 +11,11 @@
 typedef struct {
   uint32_t sample_rate_hz;
   size_t fft_length;
-  float vbw_alpha;
+  float vbw_hz;
   float amplitude_correction;
+  float reference_impedance_ohm;
+  uint32_t narrowband_bins_each_side;
+  float absolute_amplitude_calibration;
 } dsp_spectrum_cfg_t;
 
 typedef struct {
@@ -23,6 +26,12 @@ typedef struct {
   float p_1k_vbw_dbm;
   float p_2k_vbw_dbm;
   float peak_inst_dbm;
+  float v_1k_rms;
+  float v_2k_rms;
+  float p_1k_abs_dbm;
+  float p_2k_abs_dbm;
+  float p_1k_abs_naive_dbm;
+  float p_2k_abs_naive_dbm;
 } spectrum_out_t;
 
 bool dsp_spectrum_init(const dsp_spectrum_cfg_t *cfg);

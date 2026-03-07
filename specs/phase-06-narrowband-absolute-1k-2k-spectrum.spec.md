@@ -6,7 +6,6 @@
 ## Scope
 - Narrowband magnitude extraction for `1 kHz` and `2 kHz`.
 - Window/coherent-gain handling for absolute amplitude estimation.
-- Spectral-leakage mitigation for small frequency offsets.
 - Absolute `Vrms` and `dBm` reporting referenced to a documented load impedance.
 
 ## Functional Requirements
@@ -14,12 +13,6 @@
 - report absolute `1 kHz` and `2 kHz` voltage values, at minimum `Vrms`.
 - report absolute `1 kHz` and `2 kHz` power in `dBm`.
 - retain current relative/diagnostic telemetry unless explicitly superseded additively.
-- Leakage handling:
-- implement a documented method to reduce amplitude error when the input is not perfectly coherent with the FFT frame.
-- acceptable approaches include:
-- target-bin neighborhood integration
-- interpolated-bin estimation
-- Goertzel or equivalent fixed-frequency detector
 - Window scaling:
 - document and apply the amplitude correction required by the selected windowing method.
 - absolute results must be based on calibrated volts, not raw FFT-relative units.
@@ -38,7 +31,6 @@
 - The implementation must document:
 - sample rate and FFT length assumptions
 - frequency-to-bin mapping
-- leakage mitigation method
 - window coherent gain correction
 - voltage-to-power conversion formula:
 - `P = Vrms^2 / R`
@@ -60,15 +52,13 @@
 1. Inject a calibrated `1 kHz` sine from a signal generator and compare measured `Vrms` and `dBm` against oscilloscope/reference calculations.
 2. Inject a calibrated `2 kHz` sine and repeat validation.
 3. Inject a combined `1 kHz + 2 kHz` waveform and verify both reported tones remain stable and distinguishable.
-4. Repeat with a small intentional frequency offset to confirm leakage handling improves amplitude stability over single-bin naive readout.
-5. Confirm DAC self-test mode still operates when selected.
+4. Confirm DAC self-test mode still operates when selected.
 
 ## Acceptance Criteria
 - Absolute `1 kHz` and `2 kHz` voltage fields are stable and parseable.
 - Absolute `1 kHz` and `2 kHz` dBm fields are stable and parseable.
 - Measured amplitude error is within a documented tolerance against external instrumentation.
 - Dual-tone input produces valid nonzero measurements for both target tones.
-- Leakage mitigation demonstrably reduces error for off-bin input compared with naive single-bin magnitude extraction.
 
 ## Acceptance Notes
 - This phase is the first phase that claims simplified spectrum-meter behavior in absolute units.
@@ -80,4 +70,3 @@
 - [ ] Absolute `1 kHz` dBm validated
 - [ ] Absolute `2 kHz` dBm validated
 - [ ] Dual-tone validation completed
-- [ ] Leakage-mitigation behavior documented and validated

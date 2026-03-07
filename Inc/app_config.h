@@ -18,9 +18,10 @@ typedef struct {
   app_runtime_mode_t runtime_mode;
   uint32_t sample_rate_hz;
   uint32_t fft_length;
-  float vbw_alpha;
+  float vbw_hz;
   uint32_t dsp_timeout_ms;
   uint32_t report_interval_ms;
+  uint32_t legacy_telemetry_interval_reports;
   uint32_t led_toggle_period_ms;
   uint32_t uart_baudrate;
   bool enable_heartbeat;
@@ -30,6 +31,9 @@ typedef struct {
   float dac_sine_amplitude_full_scale;
   float dac_sine_offset_full_scale;
   uint32_t dac_sine_lut_length;
+  float reference_impedance_ohm;
+  uint32_t narrowband_bins_each_side;
+  float absolute_amplitude_calibration;
   app_dbm_mode_t dbm_mode;
 } app_config_t;
 

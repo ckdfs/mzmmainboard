@@ -14,6 +14,8 @@ static float s_vbw_bins[DSP_MAX_BINS];
 static size_t s_bin_count;
 static uint16_t s_bin_1k;
 static uint16_t s_bin_2k;
+static float s_window_sum;
+static float s_vbw_alpha;
 static bool s_initialized = false;
 
 static bool DSP_IsPowerOfTwo(size_t value)
@@ -39,8 +41,11 @@ static void DSP_ComputeHannWindow(size_t length)
   size_t i;
   const float denom = (float)(length - 1U);
 
+  s_window_sum = 0.0f;
+
   for (i = 0U; i < length; ++i) {
     s_window[i] = 0.5f - 0.5f * cosf((2.0f * DSP_PI_F * (float)i) / denom);
+    s_window_sum += s_window[i];
   }
 }
 
@@ -110,15 +115,85 @@ static float DSP_PowerToRelativeDbm(float power)
   return 10.0f * log10f(power);
 }
 
+static float DSP_ComputeVbwAlpha(float vbw_hz)
+{
+  const float frame_period_s = (float)s_cfg.fft_length / (float)s_cfg.sample_rate_hz;
+  const float alpha = 1.0f - expf(-2.0f * DSP_PI_F * vbw_hz * frame_period_s);
+
+  if (alpha <= 0.0f) {
+    return 0.0f;
+  }
+
+  if (alpha >= 1.0f) {
+    return 1.0f;
+  }
+
+  return alpha;
+}
+
+static float DSP_VrmsToDbm(float vrms, float reference_impedance_ohm)
+{
+  float power_watts;
+
+  if ((vrms <= 0.0f) || (reference_impedance_ohm <= 0.0f)) {
+    return DSP_DBM_FLOOR;
+  }
+
+  power_watts = (vrms * vrms) / reference_impedance_ohm;
+  if (power_watts <= 1.0e-15f) {
+    return DSP_DBM_FLOOR;
+  }
+
+  return 10.0f * log10f(power_watts / 1.0e-3f);
+}
+
+static uint16_t DSP_ClampBin(int32_t bin)
+{
+  if (bin < 0) {
+    return 0U;
+  }
+
+  if ((size_t)bin >= s_bin_count) {
+    return (uint16_t)(s_bin_count - 1U);
+  }
+
+  return (uint16_t)bin;
+}
+
+static float DSP_ComputeToneVrms(uint16_t center_bin, uint32_t bins_each_side)
+{
+  int32_t bin;
+  float complex_power_sum = 0.0f;
+
+  if ((s_window_sum <= 0.0f) || (s_cfg.absolute_amplitude_calibration <= 0.0f)) {
+    return 0.0f;
+  }
+
+  for (bin = (int32_t)center_bin - (int32_t)bins_each_side;
+       bin <= (int32_t)center_bin + (int32_t)bins_each_side;
+       ++bin) {
+    const uint16_t clamped_bin = DSP_ClampBin(bin);
+    const float re = s_fft_buffer[2U * clamped_bin];
+    const float im = s_fft_buffer[(2U * clamped_bin) + 1U];
+
+    complex_power_sum += (re * re) + (im * im);
+  }
+
+  return (sqrtf(2.0f * complex_power_sum) / s_window_sum) * s_cfg.absolute_amplitude_calibration;
+}
+
 bool dsp_spectrum_init(const dsp_spectrum_cfg_t *cfg)
 {
   if ((cfg == NULL) || (!DSP_IsPowerOfTwo(cfg->fft_length)) ||
       (cfg->fft_length > DSP_MAX_FFT_LENGTH) || (cfg->sample_rate_hz == 0U) ||
-      (cfg->vbw_alpha <= 0.0f) || (cfg->vbw_alpha > 1.0f)) {
+      (cfg->vbw_hz <= 0.0f) ||
+      (cfg->reference_impedance_ohm <= 0.0f) ||
+      (cfg->absolute_amplitude_calibration <= 0.0f)) {
     return false;
   }
 
   s_cfg = *cfg;
+  s_vbw_alpha = DSP_ComputeVbwAlpha(cfg->vbw_hz);
   s_bin_count = cfg->fft_length / 2U;
   s_bin_1k = (uint16_t)(((1000U * cfg->fft_length) + (cfg->sample_rate_hz / 2U)) / cfg->sample_rate_hz);
   s_bin_2k = (uint16_t)(((2000U * cfg->fft_length) + (cfg->sample_rate_hz / 2U)) / cfg->sample_rate_hz);
@@ -179,7 +254,7 @@ bool dsp_process_frame(float *x, size_t n, spectrum_out_t *out)
     }
   }
 
-  dsp_vbw_update(s_power_bins, s_vbw_bins, s_bin_count, s_cfg.vbw_alpha);
+  dsp_vbw_update(s_power_bins, s_vbw_bins, s_bin_count, s_vbw_alpha);
 
   out->bin_1k = s_bin_1k;
   out->bin_2k = s_bin_2k;
@@ -188,6 +263,12 @@ bool dsp_process_frame(float *x, size_t n, spectrum_out_t *out)
   out->p_1k_vbw_dbm = DSP_PowerToRelativeDbm(s_vbw_bins[s_bin_1k]);
   out->p_2k_vbw_dbm = DSP_PowerToRelativeDbm(s_vbw_bins[s_bin_2k]);
   out->peak_inst_dbm = DSP_PowerToRelativeDbm(peak_power);
+  out->v_1k_rms = DSP_ComputeToneVrms(s_bin_1k, s_cfg.narrowband_bins_each_side);
+  out->v_2k_rms = DSP_ComputeToneVrms(s_bin_2k, s_cfg.narrowband_bins_each_side);
+  out->p_1k_abs_dbm = DSP_VrmsToDbm(out->v_1k_rms, s_cfg.reference_impedance_ohm);
+  out->p_2k_abs_dbm = DSP_VrmsToDbm(out->v_2k_rms, s_cfg.reference_impedance_ohm);
+  out->p_1k_abs_naive_dbm = DSP_VrmsToDbm(DSP_ComputeToneVrms(s_bin_1k, 0U), s_cfg.reference_impedance_ohm);
+  out->p_2k_abs_naive_dbm = DSP_VrmsToDbm(DSP_ComputeToneVrms(s_bin_2k, 0U), s_cfg.reference_impedance_ohm);
 
   return true;
 }

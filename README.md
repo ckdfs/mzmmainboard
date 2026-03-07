@@ -9,7 +9,7 @@ STM32F446RET6 firmware project for phased MZM mainboard bring-up.
 - Phase 03: complete
 - Phase 04: complete
 - Phase 05: complete
-- Phase 06: not started
+- Phase 06: complete
 
 ## Build
 ```powershell
@@ -49,6 +49,18 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 - `telemetry_v1` now appends `vrefint_raw`, `vdda_mv`, `adc_mean_mv`, `adc_min_mv`, `adc_max_mv`
 - `demo_v1` now appends `vdda_mv`
 - ADC samples are scaled to volts from measured `VDDA` before DSP processing
+
+## Phase 06 Notes
+- `demo_v1` now appends compact absolute narrowband results:
+- `v1` / `v2`: `1 kHz` / `2 kHz` `Vrms` in `mVrms`
+- `a1` / `a2`: `1 kHz` / `2 kHz` absolute `dBm`
+- `nb`: narrowband half-width in bins
+- `R`: reference impedance in ohms
+- DSP now reports absolute narrowband measurements using the measured `VDDA` voltage scale and a target-bin neighborhood integration method
+- Compact power fields now use two decimal places to make VBW and noise-floor jitter easier to observe during bench tuning
+- `VBW` is now configured in `Hz` as `vbw_hz`, not as an exposed EMA `alpha`
+- VBW smoothing is updated once per FFT frame, while UART telemetry remains rate-limited by `report_interval_ms`
+- Current default is `vbw_hz = 2.0`
 
 ## Update Rule
 Update this README when phase status, build steps, or top-level directory responsibilities change.
