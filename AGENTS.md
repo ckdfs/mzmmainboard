@@ -15,6 +15,8 @@
 
 ## Required Skill Routing
 - Use `stm32-dev` for project generation/build/flash/debug workflows.
+- Use `uart-monitor` for capturing/saving serial log output from the target.
+- Use `instruments` for controlling DHO924 oscilloscope or DG852 signal generator over LAN.
 - Use `tel-netlist-reader` whenever hardware pin/net mapping needs verification.
 - If user asks for new Codex capability, use `skill-creator`.
 
@@ -26,6 +28,8 @@
 - `pdf` -> `.agent/skills/pdf/SKILL.md`
 - `stm32-dev` -> `.agent/skills/stm32-dev/SKILL.md`
 - `tel-netlist-reader` -> `.agent/skills/tel-netlist-reader/SKILL.md`
+- `uart-monitor` -> `.agent/skills/uart-monitor/SKILL.md`
+- `instruments` -> `.agent/skills/instruments/SKILL.md`
 
 ## Stage-Based Delivery
 - Specs are stored in `specs/` as `phase-XX-*.md`.
