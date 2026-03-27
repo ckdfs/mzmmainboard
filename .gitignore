@@ -2,3 +2,21 @@ build/
 MXTmpFiles/
 *.log
 *.tmp
+
+# macOS / editor noise
+.DS_Store
+.claude/
+
+# Python cache / local envs
+__pycache__/
+*.pyc
+.venv/
+.venv-*/
+
+# Local scratch areas
+.tmp/
+
+# Runtime captures and ad-hoc measurement artifacts
+reports/uart_*.log
+reports/*.csv
+reports/*.svg

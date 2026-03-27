@@ -10,13 +10,13 @@
 - Pin map cross-check against `.tel` netlist.
 
 ## Inputs
-- `docs/references/Netlist_Schematic1_2026-03-05.tel`
+- `docs/references/netlists/Netlist_Schematic1_2026-03-05.tel`
 - Toolchain: `arm-none-eabi-gcc`, `cmake`, `openocd`, `stlink`
 
 ## Deliverables
 - `.ioc` project file committed.
 - Build system files committed (`CMakeLists.txt` or chosen reproducible build setup).
-- `docs/hw-pin-baseline.md` including:
+- `docs/architecture/hw-pin-baseline.md` including:
 - ADC pin: `PA0`
 - DAC pin: `PA4`
 - SWD pins: `PA13/PA14`

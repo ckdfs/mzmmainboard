@@ -6,9 +6,9 @@
 ## Completed
 - Updated phase-00 spec to fix LED target pin: `PC13`.
 - Parsed netlist and generated structured connectivity output:
-- `reports/hw-netlist.parsed.json`
+- `reports/generated/hw-netlist.parsed.json`
 - Created hardware baseline pin mapping:
-- `docs/hw-pin-baseline.md`
+- `docs/architecture/hw-pin-baseline.md`
 - Generated and committed baseline `.ioc`:
 - `mzm_mainboard.ioc`
 - Ran CubeMX in script mode and generated peripheral sources:

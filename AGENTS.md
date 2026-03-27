@@ -5,7 +5,7 @@
 - Use staged delivery with strict acceptance criteria and upgrade-safe architecture.
 
 ## Source of Truth
-- Hardware connectivity: `docs/references/Netlist_Schematic1_2026-03-05.tel`
+- Hardware connectivity: `docs/references/netlists/Netlist_Schematic1_2026-03-05.tel`
 - MCU: `STM32F446RET6`, external `8 MHz` crystal.
 - Netlist-confirmed key signals:
 - `PA0` -> `ADC` input path (`H1.18`, `J1.2`)
@@ -59,8 +59,8 @@
 
 ## File/Folder Convention
 - `specs/` phase specs and acceptance criteria.
-- `reports/` phase execution notes, measured outputs, known deviations.
-- `docs/` architecture and calibration notes.
+- `reports/` phase execution notes, measured outputs, and generated artifacts worth keeping.
+- `docs/` architecture and reference notes.
 
 ## Decision Log
 - Any deviation from spec must be recorded in `reports/phase-XX.md` with:

@@ -19,7 +19,7 @@
 - `control/`
 - `calib/`
 - `proto/`
-- Added extension-hook documentation in `docs/phase-04-extension-hooks.md`.
+- Added extension-hook documentation in `docs/architecture/phase-04-extension-hooks.md`.
 
 ## Verification Performed
 - Firmware builds successfully after Phase 04 integration.

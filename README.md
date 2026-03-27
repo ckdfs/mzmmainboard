@@ -32,10 +32,10 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 
 ## Document Map
 - `specs/`: phase requirements and acceptance criteria
-- `reports/`: what was actually built and measured in each phase
+- `reports/`: phase reports and generated artifacts worth keeping
 - `docs/README.md`: navigation for design and reference notes
-- `docs/hw-pin-baseline.md`: hardware pin source-of-truth summary
-- `docs/phase-04-extension-hooks.md`: reserved module-boundary rationale
+- `docs/architecture/hw-pin-baseline.md`: hardware pin source-of-truth summary
+- `docs/architecture/phase-04-extension-hooks.md`: reserved module-boundary rationale
 - `calib/README.md`: calibration module purpose and voltage conventions
 
 ## Directory Roles
@@ -43,7 +43,7 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 - `control/`: reserved for future closed-loop control modules
 - `calib/`: calibration-related modules; introduced as a reserved boundary in Phase 04 and first used in Phase 05 for `VREFINT`/`VDDA`
 - `proto/`: reserved for future host command / telemetry protocol code
-- `docs/references/`: raw reference material such as netlists and calibration notes
+- `docs/references/`: raw reference material grouped by netlists, instruments, components, and notes
 
 ## Phase 05 Notes
 - `telemetry_v1` now appends `vrefint_raw`, `vdda_mv`, `adc_mean_mv`, `adc_min_mv`, `adc_max_mv`
