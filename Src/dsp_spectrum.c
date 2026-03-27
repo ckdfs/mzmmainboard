@@ -11,6 +11,7 @@ static float s_window[DSP_MAX_FFT_LENGTH];
 static float s_fft_buffer[2U * DSP_MAX_FFT_LENGTH];
 static float s_power_bins[DSP_MAX_BINS];
 static float s_vbw_bins[DSP_MAX_BINS];
+static float s_abs_vbw_power_mw[2U];
 static size_t s_bin_count;
 static uint16_t s_bin_1k;
 static uint16_t s_bin_2k;
@@ -147,6 +148,24 @@ static float DSP_VrmsToDbm(float vrms, float reference_impedance_ohm)
   return 10.0f * log10f(power_watts / 1.0e-3f);
 }
 
+static float DSP_VrmsToMilliwatts(float vrms, float reference_impedance_ohm)
+{
+  if ((vrms <= 0.0f) || (reference_impedance_ohm <= 0.0f)) {
+    return 0.0f;
+  }
+
+  return ((vrms * vrms) / reference_impedance_ohm) * 1000.0f;
+}
+
+static float DSP_MilliwattsToDbm(float power_mw)
+{
+  if (power_mw <= 1.0e-12f) {
+    return DSP_DBM_FLOOR;
+  }
+
+  return 10.0f * log10f(power_mw);
+}
+
 static uint16_t DSP_ClampBin(int32_t bin)
 {
   if (bin < 0) {
@@ -206,6 +225,7 @@ bool dsp_spectrum_init(const dsp_spectrum_cfg_t *cfg)
 
   DSP_ComputeHannWindow(cfg->fft_length);
   memset(s_vbw_bins, 0, sizeof(s_vbw_bins));
+  memset(s_abs_vbw_power_mw, 0, sizeof(s_abs_vbw_power_mw));
   s_initialized = true;
   return true;
 }
@@ -224,6 +244,8 @@ bool dsp_process_frame(float *x, size_t n, spectrum_out_t *out)
   size_t i;
   float mean = 0.0f;
   float peak_power = 0.0f;
+  float p_1k_abs_mw;
+  float p_2k_abs_mw;
 
   if ((!s_initialized) || (x == NULL) || (out == NULL) || (n != s_cfg.fft_length)) {
     return false;
@@ -267,6 +289,12 @@ bool dsp_process_frame(float *x, size_t n, spectrum_out_t *out)
   out->v_2k_rms = DSP_ComputeToneVrms(s_bin_2k, s_cfg.narrowband_bins_each_side);
   out->p_1k_abs_dbm = DSP_VrmsToDbm(out->v_1k_rms, s_cfg.reference_impedance_ohm);
   out->p_2k_abs_dbm = DSP_VrmsToDbm(out->v_2k_rms, s_cfg.reference_impedance_ohm);
+  p_1k_abs_mw = DSP_VrmsToMilliwatts(out->v_1k_rms, s_cfg.reference_impedance_ohm);
+  p_2k_abs_mw = DSP_VrmsToMilliwatts(out->v_2k_rms, s_cfg.reference_impedance_ohm);
+  s_abs_vbw_power_mw[0] = (s_vbw_alpha * p_1k_abs_mw) + ((1.0f - s_vbw_alpha) * s_abs_vbw_power_mw[0]);
+  s_abs_vbw_power_mw[1] = (s_vbw_alpha * p_2k_abs_mw) + ((1.0f - s_vbw_alpha) * s_abs_vbw_power_mw[1]);
+  out->p_1k_abs_vbw_dbm = DSP_MilliwattsToDbm(s_abs_vbw_power_mw[0]);
+  out->p_2k_abs_vbw_dbm = DSP_MilliwattsToDbm(s_abs_vbw_power_mw[1]);
   out->p_1k_abs_naive_dbm = DSP_VrmsToDbm(DSP_ComputeToneVrms(s_bin_1k, 0U), s_cfg.reference_impedance_ohm);
   out->p_2k_abs_naive_dbm = DSP_VrmsToDbm(DSP_ComputeToneVrms(s_bin_2k, 0U), s_cfg.reference_impedance_ohm);
 

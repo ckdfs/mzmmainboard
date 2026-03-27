@@ -19,6 +19,8 @@ typedef struct {
   uint32_t sample_rate_hz;
   uint32_t fft_length;
   float vbw_hz;
+  uint32_t pa1_average_count;
+  uint32_t pa1_sample_time_cycles;
   uint32_t dsp_timeout_ms;
   uint32_t report_interval_ms;
   uint32_t legacy_telemetry_interval_reports;

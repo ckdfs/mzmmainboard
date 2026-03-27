@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DSP_MAX_FFT_LENGTH 1024U
+#define DSP_MAX_FFT_LENGTH 2048U
 #define DSP_MAX_BINS (DSP_MAX_FFT_LENGTH / 2U)
 
 typedef struct {
@@ -30,6 +30,8 @@ typedef struct {
   float v_2k_rms;
   float p_1k_abs_dbm;
   float p_2k_abs_dbm;
+  float p_1k_abs_vbw_dbm;
+  float p_2k_abs_vbw_dbm;
   float p_1k_abs_naive_dbm;
   float p_2k_abs_naive_dbm;
 } spectrum_out_t;
