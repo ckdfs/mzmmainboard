@@ -45,6 +45,12 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 - `proto/`: reserved for future host command / telemetry protocol code
 - `docs/references/`: raw reference material grouped by netlists, instruments, components, and notes
 
+## Repo Hygiene
+- Put stable design notes in `docs/architecture/` and raw reference material in `docs/references/`.
+- Put phase requirements in `specs/` and phase outcomes in `reports/phase-XX.md`.
+- Keep only durable generated evidence in `reports/generated/`.
+- Do not commit transient UART logs, one-off CSV exports, or ad-hoc plot/image outputs unless a phase report depends on them long-term.
+
 ## Phase 05 Notes
 - `telemetry_v1` now appends `vrefint_raw`, `vdda_mv`, `adc_mean_mv`, `adc_min_mv`, `adc_max_mv`
 - `demo_v1` now appends `vdda_mv`

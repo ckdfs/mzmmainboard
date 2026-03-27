@@ -61,6 +61,9 @@
 - `specs/` phase specs and acceptance criteria.
 - `reports/` phase execution notes, measured outputs, and generated artifacts worth keeping.
 - `docs/` architecture and reference notes.
+- Stable design notes belong in `docs/architecture/`; raw reference files belong in `docs/references/`.
+- Only durable generated evidence belongs in `reports/generated/`.
+- Transient UART logs, one-off CSV exports, and ad-hoc plots/screenshots should stay untracked unless a phase report explicitly depends on retaining them.
 
 ## Decision Log
 - Any deviation from spec must be recorded in `reports/phase-XX.md` with:
