@@ -58,6 +58,16 @@ void Error_Handler(void);
 
 /* Private defines -----------------------------------------------------------*/
 /* USER CODE BEGIN Private defines */
+#define DAC8568_SYNC_Pin GPIO_PIN_3
+#define DAC8568_SYNC_GPIO_Port GPIOA
+#define DAC8568_LDAC_Pin GPIO_PIN_11
+#define DAC8568_LDAC_GPIO_Port GPIOA
+#define DAC8568_SCLK_Pin GPIO_PIN_3
+#define DAC8568_SCLK_GPIO_Port GPIOB
+#define DAC8568_DIN_Pin GPIO_PIN_5
+#define DAC8568_DIN_GPIO_Port GPIOB
+#define DAC8568_CLR_Pin GPIO_PIN_4
+#define DAC8568_CLR_GPIO_Port GPIOB
 
 /* USER CODE END Private defines */
 

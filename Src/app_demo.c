@@ -7,6 +7,7 @@
 #include "adc.h"
 #include "app_config.h"
 #include "bsp_adc.h"
+#include "bsp_dac8568.h"
 #include "bsp_dac_sine.h"
 #include "bsp_led.h"
 #include "bsp_uart.h"
@@ -32,6 +33,14 @@ typedef enum {
   APP_DEMO_FEATURE_ADC_DSP = (1UL << 1),
   APP_DEMO_FEATURE_DAC = (1UL << 2)
 } app_demo_feature_flag_t;
+
+typedef struct {
+  app_dac_output_mode_t mode;
+  bool ready;
+  uint32_t frequency_hz;
+  uint32_t channel_index;
+  int32_t output_mv;
+} app_dac_status_t;
 
 typedef struct {
   float mean;
@@ -74,7 +83,11 @@ static uint16_t s_latest_vrefint_raw = 0U;
 static uint16_t s_latest_pa1_raw = 0U;
 static uint32_t s_latest_pa1_mv = 0U;
 static uint32_t s_report_counter = 0U;
+static app_dac_status_t s_dac_status;
 static app_demo_frame_result_t s_latest_frame;
+static uint32_t s_next_dac_sweep_ms = 0U;
+static int32_t s_dac_sweep_mv = 0;
+static int32_t s_dac_sweep_direction = 1;
 
 static int32_t APP_ToDeci(float value)
 {
@@ -160,6 +173,91 @@ static void APP_SetFlag(app_demo_status_flag_t flag)
 static void APP_ClearFlag(app_demo_status_flag_t flag)
 {
   s_status_flags &= ~((uint32_t)flag);
+}
+
+static bool APP_ApplyExternalDacVoltage(uint8_t channel_index, int32_t output_mv)
+{
+  bsp_dac8568_status_t dac8568_status;
+
+  if (bsp_dac8568_set_channel_output_mv(
+        channel_index,
+        output_mv,
+        s_cfg->dac8568_output_min_mv,
+        s_cfg->dac8568_output_max_mv) != HAL_OK) {
+    APP_SetFlag(APP_DEMO_FLAG_DAC_ERROR);
+    return false;
+  }
+
+  bsp_dac8568_get_status(&dac8568_status);
+  s_dac_status.ready = dac8568_status.initialized;
+  s_dac_status.channel_index = dac8568_status.channel_index;
+  s_dac_status.output_mv = dac8568_status.output_mv;
+  APP_ClearFlag(APP_DEMO_FLAG_DAC_ERROR);
+  return true;
+}
+
+static bool APP_ApplyExternalDacAllOutputs(int32_t output_mv)
+{
+  uint8_t channel = 0U;
+
+  for (channel = 0U; channel < 8U; ++channel) {
+    if (!APP_ApplyExternalDacVoltage(channel, output_mv)) {
+      return false;
+    }
+  }
+
+  s_dac_status.channel_index = 0U;
+  s_dac_status.output_mv = output_mv;
+  return true;
+}
+
+static bool APP_ApplyExternalDacSweepFrame(int32_t active_mv)
+{
+  uint8_t channel = 0U;
+
+  for (channel = 0U; channel < 8U; ++channel) {
+    const int32_t channel_mv = (channel == (uint8_t)s_cfg->dac8568_channel_index) ? active_mv : 0;
+
+    if (!APP_ApplyExternalDacVoltage(channel, channel_mv)) {
+      return false;
+    }
+  }
+
+  s_dac_status.channel_index = s_cfg->dac8568_channel_index;
+  s_dac_status.output_mv = active_mv;
+  return true;
+}
+
+static void APP_ServiceExternalDacSweep(uint32_t now)
+{
+  int32_t next_mv = 0;
+
+  if ((!s_cfg->enable_dac_output) ||
+      (s_cfg->dac_output_mode != APP_DAC_OUTPUT_MODE_EXTERNAL_DAC8568) ||
+      (!s_cfg->dac8568_test_sweep_enable) ||
+      (s_cfg->dac8568_test_sweep_interval_ms == 0U) ||
+      (s_cfg->dac8568_test_sweep_step_mv <= 0)) {
+    return;
+  }
+
+  if ((int32_t)(now - s_next_dac_sweep_ms) < 0) {
+    return;
+  }
+
+  s_next_dac_sweep_ms = now + s_cfg->dac8568_test_sweep_interval_ms;
+  next_mv = s_dac_sweep_mv + (s_dac_sweep_direction * s_cfg->dac8568_test_sweep_step_mv);
+
+  if (next_mv >= s_cfg->dac8568_output_max_mv) {
+    next_mv = s_cfg->dac8568_output_max_mv;
+    s_dac_sweep_direction = -1;
+  } else if (next_mv <= s_cfg->dac8568_output_min_mv) {
+    next_mv = s_cfg->dac8568_output_min_mv;
+    s_dac_sweep_direction = 1;
+  }
+
+  if (APP_ApplyExternalDacSweepFrame(next_mv)) {
+    s_dac_sweep_mv = next_mv;
+  }
 }
 
 static uint32_t APP_GetFeatureMask(void)
@@ -342,6 +440,18 @@ static void APP_EmitLegacyTelemetry(uint32_t uptime_ms, const app_demo_frame_res
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "adc_max_mv=", frame->adc_voltage_stats.max_mv);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "pa1_raw=", frame->pa1_raw);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "pa1_mv=", frame->pa1_mv);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac_mode=", (uint32_t)s_dac_status.mode);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac_ch=", s_dac_status.channel_index);
+  {
+    const size_t used = strlen(s_telemetry_line);
+    if (used < sizeof(s_telemetry_line)) {
+      (void)snprintf(
+        s_telemetry_line + used,
+        sizeof(s_telemetry_line) - used,
+        "dac_mv=%ld ",
+        (long)s_dac_status.output_mv);
+    }
+  }
   (void)snprintf(
     s_telemetry_line + strlen(s_telemetry_line),
     sizeof(s_telemetry_line) - strlen(s_telemetry_line),
@@ -369,13 +479,10 @@ static bool APP_ShouldProcessFrame(uint32_t now)
 
 static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_result_t *frame)
 {
-  dac_sine_status_t dac_status;
-
   if (frame == NULL) {
     return;
   }
 
-  dac_sine_get_status(&dac_status);
   s_telemetry_line[0] = '\0';
   (void)snprintf(
     s_telemetry_line,
@@ -393,7 +500,19 @@ static void APP_EmitDemoTelemetry(uint32_t uptime_ms, const app_demo_frame_resul
   APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "a2=", frame->spectrum.p_2k_abs_dbm);
   APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "a1s=", frame->spectrum.p_1k_abs_vbw_dbm);
   APP_AppendSignedCenti(s_telemetry_line, sizeof(s_telemetry_line), "a2s=", frame->spectrum.p_2k_abs_vbw_dbm);
-  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac=", (uint32_t)(dac_status.frequency_hz + 0.5f));
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac=", s_dac_status.frequency_hz);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac_mode=", (uint32_t)s_dac_status.mode);
+  APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "dac_ch=", s_dac_status.channel_index);
+  {
+    const size_t used = strlen(s_telemetry_line);
+    if (used < sizeof(s_telemetry_line)) {
+      (void)snprintf(
+        s_telemetry_line + used,
+        sizeof(s_telemetry_line) - used,
+        "dac_mv=%ld ",
+        (long)s_dac_status.output_mv);
+    }
+  }
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "nb=", s_cfg->narrowband_bins_each_side);
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "R=", (uint32_t)(s_cfg->reference_impedance_ohm + 0.5f));
   APP_AppendUnsigned(s_telemetry_line, sizeof(s_telemetry_line), "vdda_mv=", frame->vdda_mv);
@@ -422,6 +541,10 @@ static void APP_ServiceHeartbeat(uint32_t now)
 static void APP_ServiceDacFaults(void)
 {
   if (!s_cfg->enable_dac_output) {
+    return;
+  }
+
+  if (s_cfg->dac_output_mode != APP_DAC_OUTPUT_MODE_INTERNAL_SINE) {
     return;
   }
 
@@ -508,6 +631,9 @@ void app_demo_init(void)
 {
   dsp_spectrum_cfg_t dsp_cfg;
   dac_sine_cfg_t dac_cfg;
+  bsp_dac8568_cfg_t dac8568_cfg;
+  dac_sine_status_t dac_sine_status;
+  bsp_dac8568_status_t dac8568_status;
 
   s_cfg = app_config_get_default();
   s_status_flags = 0U;
@@ -522,7 +648,12 @@ void app_demo_init(void)
   s_latest_pa1_mv = 0U;
   s_report_counter = 0U;
   s_have_frame = false;
+  memset(&s_dac_status, 0, sizeof(s_dac_status));
+  s_dac_status.mode = s_cfg->dac_output_mode;
   memset(&s_latest_frame, 0, sizeof(s_latest_frame));
+  s_next_dac_sweep_ms = HAL_GetTick() + s_cfg->dac8568_test_sweep_interval_ms;
+  s_dac_sweep_mv = s_cfg->dac8568_output_mv;
+  s_dac_sweep_direction = 1;
 
   bsp_adc_init(&hadc1);
 
@@ -540,17 +671,49 @@ void app_demo_init(void)
 
   s_dac_ready = !s_cfg->enable_dac_output;
   if (s_cfg->enable_dac_output) {
-    dac_cfg.frequency_hz = s_cfg->dac_sine_frequency_hz;
-    dac_cfg.amplitude_full_scale = s_cfg->dac_sine_amplitude_full_scale;
-    dac_cfg.offset_full_scale = s_cfg->dac_sine_offset_full_scale;
-    dac_cfg.lut_length = s_cfg->dac_sine_lut_length;
-    s_dac_ready = dac_sine_init(&dac_cfg);
-    if (s_dac_ready) {
-      s_dac_ready = (dac_sine_start() == HAL_OK);
+    if (s_cfg->dac_output_mode == APP_DAC_OUTPUT_MODE_INTERNAL_SINE) {
+      dac_cfg.frequency_hz = s_cfg->dac_sine_frequency_hz;
+      dac_cfg.amplitude_full_scale = s_cfg->dac_sine_amplitude_full_scale;
+      dac_cfg.offset_full_scale = s_cfg->dac_sine_offset_full_scale;
+      dac_cfg.lut_length = s_cfg->dac_sine_lut_length;
+      s_dac_ready = dac_sine_init(&dac_cfg);
       if (s_dac_ready) {
-        s_dac_ready = (dac_sine_set_amp_offset(
-          s_cfg->dac_sine_amplitude_full_scale,
-          s_cfg->dac_sine_offset_full_scale) == HAL_OK);
+        s_dac_ready = (dac_sine_start() == HAL_OK);
+        if (s_dac_ready) {
+          s_dac_ready = (dac_sine_set_amp_offset(
+            s_cfg->dac_sine_amplitude_full_scale,
+            s_cfg->dac_sine_offset_full_scale) == HAL_OK);
+        }
+      }
+      if (s_dac_ready) {
+        dac_sine_get_status(&dac_sine_status);
+        s_dac_status.ready = dac_sine_status.running;
+        s_dac_status.frequency_hz = (uint32_t)(dac_sine_status.frequency_hz + 0.5f);
+      }
+    } else {
+      memset(&dac8568_cfg, 0, sizeof(dac8568_cfg));
+      dac8568_cfg.hspi = &hspi1;
+      dac8568_cfg.sclk_port = DAC8568_SCLK_GPIO_Port;
+      dac8568_cfg.sclk_pin = DAC8568_SCLK_Pin;
+      dac8568_cfg.din_port = DAC8568_DIN_GPIO_Port;
+      dac8568_cfg.din_pin = DAC8568_DIN_Pin;
+      dac8568_cfg.sync_port = DAC8568_SYNC_GPIO_Port;
+      dac8568_cfg.sync_pin = DAC8568_SYNC_Pin;
+      dac8568_cfg.ldac_port = DAC8568_LDAC_GPIO_Port;
+      dac8568_cfg.ldac_pin = DAC8568_LDAC_Pin;
+      dac8568_cfg.use_ldac_pin = true;
+      dac8568_cfg.enable_internal_reference = true;
+
+      s_dac_ready = bsp_dac8568_init(&dac8568_cfg);
+      if (s_dac_ready) {
+        s_dac_ready = APP_ApplyExternalDacSweepFrame(0);
+      }
+      if (s_dac_ready) {
+        s_dac_ready = APP_ApplyExternalDacSweepFrame(s_cfg->dac8568_output_mv);
+      }
+      if (s_dac_ready) {
+        bsp_dac8568_get_status(&dac8568_status);
+        s_dac_status.ready = dac8568_status.initialized;
       }
     }
     if (!s_dac_ready) {
@@ -569,6 +732,7 @@ void app_demo_tick(void)
 
   APP_ServiceHeartbeat(now);
   APP_ServiceDacFaults();
+  APP_ServiceExternalDacSweep(now);
 
   if (APP_ShouldProcessFrame(now)) {
     s_last_process_ms = now;

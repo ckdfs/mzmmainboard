@@ -7,6 +7,11 @@
 ## Verified Pin Mapping from Netlist
 - `PA0` -> net `PA0` -> `H1.18`, `J1.2`, `U1.14` (ADC input path)
 - `PA4` -> net `PA4` -> `H1.14`, `J2.2`, `U1.20` (DAC output path)
+- `PB3` -> net `PB3` -> `H1.10`, `U1.55` (`SPI1_SCK` breakout)
+- `PB4` -> net `PB4` -> `H1.9`, `U1.56` (`SPI1_MISO` breakout)
+- `PB5` -> net `PB5` -> `H1.8`, `U1.57` (`SPI1_MOSI` breakout)
+- `PA8` -> net `PA8` -> `H1.12`, `U1.41` (available GPIO on breakout)
+- `PA11` -> net `PA11` -> `H1.11`, `U1.44` (available GPIO on breakout)
 - `PC13` -> net `PC13` -> `R5.1`, `U1.2`; LED path through `LED3` branch on board
 - `PA13` -> net `SWDIO` -> `TH1.2`, `U1.46` (debug)
 - `PA14` -> net `SWCLK` -> `TH1.3`, `U1.49` (debug)

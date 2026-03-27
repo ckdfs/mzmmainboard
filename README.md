@@ -10,6 +10,8 @@ STM32F446RET6 firmware project for phased MZM mainboard bring-up.
 - Phase 04: complete
 - Phase 05: complete
 - Phase 06: complete
+- Phase 07: complete
+- Phase 08: complete
 
 ## Build
 ```powershell
@@ -36,6 +38,7 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 - `docs/README.md`: navigation for design and reference notes
 - `docs/architecture/hw-pin-baseline.md`: hardware pin source-of-truth summary
 - `docs/architecture/phase-04-extension-hooks.md`: reserved module-boundary rationale
+- `docs/architecture/dac8568-bringup.md`: external SPI DAC8568 wiring and firmware assumptions
 - `calib/README.md`: calibration module purpose and voltage conventions
 
 ## Directory Roles
@@ -67,6 +70,23 @@ openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "program build/mzm_mai
 - `VBW` is now configured in `Hz` as `vbw_hz`, not as an exposed EMA `alpha`
 - VBW smoothing is updated once per FFT frame, while UART telemetry remains rate-limited by `report_interval_ms`
 - Current default is `vbw_hz = 2.0`
+
+## DAC8568 Notes
+- External `DAC8568` support is available as an additive DAC output mode selected by `app_config_t.dac_output_mode`.
+- Current external-DAC assumptions target a common hookup:
+- `PB3` -> `SCLK`
+- `PB4` -> `CLR`
+- `PB5` -> `DIN`
+- `PA3` -> `SYNC/CS`
+- `PA11` -> `LDAC`
+- The current working DAC8568 write path uses GPIO bit-bang timing rather than the STM32 hardware SPI peripheral.
+- Current default external-DAC behavior:
+- all channels initialize to `0 V`
+- channel `A` then sweeps in `1 V` steps at about `1 s` intervals between `-10 V` and `+10 V`
+- Telemetry now appends additive fields:
+- `dac_mode`
+- `dac_ch`
+- `dac_mv`
 
 ## Update Rule
 Update this README when phase status, build steps, or top-level directory responsibilities change.
