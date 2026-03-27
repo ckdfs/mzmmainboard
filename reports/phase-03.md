@@ -24,10 +24,13 @@
 
 ## Current Runtime Defaults
 - `frequency_hz = 1000`
-- `amplitude_full_scale = 0.2`
-- `offset_full_scale = 0.5`
+- `amplitude_full_scale = 0.00454545`
+- `offset_full_scale = 0.75757575`
 - `lut_length = 128`
 - update rate target: `128 kHz`
+- equivalent target output:
+- `30 mVpp`
+- `2.5 V` DC offset
 
 ## Verification Performed
 - Full firmware build succeeds with `cmake --build build -- -j8`.
@@ -40,10 +43,10 @@
 - This confirms the ADC + DSP path continues to operate under concurrent DAC output.
 - Oscilloscope validation on `PA4` confirms:
 - sine output is visually continuous with no obvious clipping or discontinuity
-- measured frequency is about `995 Hz`
-- measured period is about `1.005 ms`
-- waveform center is near `1.65 V`
-- measured span is about `2.32 V` to `0.989 V` (`~1.33 Vpp`)
+- updated default verification with DHO922 FFT enabled confirms:
+- `1.00707 kHz` FFT line reads `-39.41 dBV`
+- this matches the `30 mVpp` sine expectation of about `-39.49 dBV` within about `0.08 dB`
+- time-domain DC level is in the `2.6 V` range on the current bench setup, consistent with a high positive offset output
 - Increasing the LUT from `48` to `128` samples/cycle materially reduced visible staircase artifacts.
 
 ## Risks / Deviations
